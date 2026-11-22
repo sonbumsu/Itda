@@ -3,9 +3,9 @@ import Foundation
 /// 맥(호스트)과 아이패드(뷰어)가 주고받는 메시지 정의.
 ///
 /// 전송 형식: `[type: UInt8][length: UInt32 BE][payload: length bytes]`
-public enum ScreenLink {
+public enum Itda {
     public static let protocolVersion = 1
-    public static let bonjourType = "_screenlink._tcp"
+    public static let bonjourType = "_itda._tcp"
     public static let defaultPort: UInt16 = 52020
 }
 
@@ -87,7 +87,7 @@ public struct Hello: Codable, Sendable, Equatable {
 
     public init(deviceName: String, pin: String, mode: SessionMode,
                 pointWidth: Int, pointHeight: Int, scale: Double, maxFPS: Int = 60) {
-        self.protocolVersion = ScreenLink.protocolVersion
+        self.protocolVersion = Itda.protocolVersion
         self.deviceName = deviceName
         self.pin = pin
         self.mode = mode

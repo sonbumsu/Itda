@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct ScreenLinkViewerApp: App {
+struct ItdaViewerApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()

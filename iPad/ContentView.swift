@@ -33,7 +33,7 @@ struct ContentView: View {
                     if let problem = browser.problem {
                         Text(problem).foregroundStyle(.red)
                     } else {
-                        Text("맥에서 ScreenLink 앱을 켜 두세요. 메뉴 막대 아이콘에서 PIN을 확인할 수 있어요.")
+                        Text("맥에서 Itda 앱을 켜 두세요. 메뉴 막대 아이콘에서 PIN을 확인할 수 있어요.")
                     }
                 }
 
@@ -52,7 +52,7 @@ struct ContentView: View {
                     Text("자동으로 찾지 못할 때 맥 메뉴 막대에 표시된 주소를 입력하세요. 학교·회사 Wi‑Fi에서 안 되면 아이폰 핫스팟에 두 기기를 함께 연결해 보세요.")
                 }
             }
-            .navigationTitle("ScreenLink")
+            .navigationTitle("Itda")
             .toolbar {
                 Button {
                     browser.restart()
@@ -94,7 +94,7 @@ struct ContentView: View {
     private func connectManually() {
         var text = manualHost.trimmingCharacters(in: .whitespaces)
         UserDefaults.standard.set(text, forKey: "manualHost")
-        var port = ScreenLink.defaultPort
+        var port = Itda.defaultPort
         // "주소:포트" 형식도 받는다.
         if let colon = text.lastIndex(of: ":"), let p = UInt16(text[text.index(after: colon)...]) {
             port = p
@@ -157,7 +157,7 @@ struct ConnectSheet: View {
                 } header: {
                     Text("PIN")
                 } footer: {
-                    Text("맥 메뉴 막대의 ScreenLink 아이콘을 누르면 PIN이 보여요.")
+                    Text("맥 메뉴 막대의 Itda 아이콘을 누르면 PIN이 보여요.")
                 }
             }
             .navigationTitle(target.name)

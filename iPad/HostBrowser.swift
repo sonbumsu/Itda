@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// 같은 네트워크에서 ScreenLink 맥을 Bonjour로 찾는다.
+/// 같은 네트워크에서 Itda 맥을 Bonjour로 찾는다.
 @MainActor
 final class HostBrowser: ObservableObject {
     struct Host: Identifiable, Hashable {
@@ -19,7 +19,7 @@ final class HostBrowser: ObservableObject {
         guard browser == nil else { return }
         let params = NWParameters()
         params.includePeerToPeer = true
-        let browser = NWBrowser(for: .bonjour(type: ScreenLink.bonjourType, domain: nil), using: params)
+        let browser = NWBrowser(for: .bonjour(type: Itda.bonjourType, domain: nil), using: params)
 
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             let hosts = results.compactMap { result -> Host? in
@@ -49,7 +49,7 @@ final class HostBrowser: ObservableObject {
             problem = nil
         case .waiting(let error), .failed(let error):
             if case .dns(let code) = error, code == -65570 /* kDNSServiceErr_PolicyDenied */ {
-                problem = "로컬 네트워크 권한이 꺼져 있어요. 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 ScreenLink를 켜 주세요."
+                problem = "로컬 네트워크 권한이 꺼져 있어요. 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Itda를 켜 주세요."
             } else {
                 problem = "맥을 찾는 중 문제가 생겼어요: \(error.localizedDescription)"
             }

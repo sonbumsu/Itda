@@ -1,7 +1,7 @@
-# XcodeGen 설정: `brew install xcodegen && xcodegen` 으로 ScreenLink.xcodeproj를 만든다.
-name: ScreenLink
+# XcodeGen 설정: `brew install xcodegen && xcodegen` 으로 Itda.xcodeproj를 만든다.
+name: Itda
 options:
-  bundleIdPrefix: com.sonbumsu.screenlink
+  bundleIdPrefix: com.sonbumsu.itda
   deploymentTarget:
     iOS: "17.0"
     macOS: "14.0"
@@ -14,7 +14,7 @@ settings:
     # Xcode → Signing & Capabilities에서 본인 Apple ID 팀을 고르세요.
     DEVELOPMENT_TEAM: ""
 targets:
-  ScreenLinkViewer:
+  ItdaViewer:
     type: application
     platform: iOS
     sources:
@@ -23,12 +23,12 @@ targets:
       - Shared
     settings:
       base:
-        PRODUCT_NAME: ScreenLink
-        PRODUCT_BUNDLE_IDENTIFIER: com.sonbumsu.screenlink.viewer
+        PRODUCT_NAME: Itda
+        PRODUCT_BUNDLE_IDENTIFIER: com.sonbumsu.itda.viewer
         INFOPLIST_FILE: iPad/Info.plist
         TARGETED_DEVICE_FAMILY: "2"
 
-  ScreenLinkHost:
+  ItdaHost:
     type: application
     platform: macOS
     sources:
@@ -37,8 +37,8 @@ targets:
       - Shared
     settings:
       base:
-        PRODUCT_NAME: ScreenLink
-        PRODUCT_BUNDLE_IDENTIFIER: com.sonbumsu.screenlink.host
+        PRODUCT_NAME: Itda
+        PRODUCT_BUNDLE_IDENTIFIER: com.sonbumsu.itda.host
         INFOPLIST_FILE: Mac/Info.plist
         SWIFT_OBJC_BRIDGING_HEADER: Mac/Bridging/CGVirtualDisplay.h
         ENABLE_HARDENED_RUNTIME: YES

@@ -49,7 +49,7 @@ final class HostSession: @unchecked Sendable {
     private let maxVideoSide = 3072
 
     init(connection: NWConnection, pin: String, hostName: String) {
-        queue = DispatchQueue(label: "screenlink.session", qos: .userInteractive)
+        queue = DispatchQueue(label: "itda.session", qos: .userInteractive)
         conn = MessageConnection(connection: connection, queue: queue)
         self.pin = pin
         self.hostName = hostName
@@ -109,7 +109,7 @@ final class HostSession: @unchecked Sendable {
     }
 
     private func handleHello(_ hello: Hello) {
-        guard hello.protocolVersion == ScreenLink.protocolVersion else {
+        guard hello.protocolVersion == Itda.protocolVersion else {
             return reject("앱 버전이 달라요. 맥과 아이패드 앱을 모두 업데이트해 주세요.")
         }
         guard hello.pin == pin else {
@@ -169,7 +169,7 @@ final class HostSession: @unchecked Sendable {
     private func chooseDisplay(for hello: Hello) async -> (CGDirectDisplayID, Int, Int)? {
         switch hello.mode {
         case .extend:
-            guard let vd = VirtualDisplay(name: "\(hello.deviceName) (ScreenLink)",
+            guard let vd = VirtualDisplay(name: "\(hello.deviceName) (Itda)",
                                           pointWidth: hello.pointWidth, pointHeight: hello.pointHeight,
                                           scale: hello.scale) else { return nil }
             virtualDisplay = vd
@@ -277,7 +277,7 @@ final class HostSession: @unchecked Sendable {
     private func end(reason: String?) {
         guard !ended else { return }
         ended = true
-        NSLog("ScreenLink: 세션 종료 (%@)", reason ?? "정상 종료")
+        NSLog("Itda: 세션 종료 (%@)", reason ?? "정상 종료")
         conn.cancel()
         encoder?.invalidate()
         encoder = nil

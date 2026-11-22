@@ -11,7 +11,7 @@ final class ViewerConnection: @unchecked Sendable {
         case ended(String?)
     }
 
-    private let queue = DispatchQueue(label: "screenlink.viewer", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "itda.viewer", qos: .userInteractive)
     private let conn: MessageConnection
     private let hello: Hello
     private let displayLayer: AVSampleBufferDisplayLayer

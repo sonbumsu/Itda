@@ -1,4 +1,6 @@
-# ScreenLink
+# Itda (잇다)
+
+맥북과 아이패드를 **잇다**.
 
 맥북과 아이패드를 **무선으로** 연결해서 아이패드를 **맥의 서브 모니터**로 쓰거나, 맥 화면을 아이패드에 **미러링**하는 앱이에요.
 자세한 요구사항과 설계는 [SPEC.md](SPEC.md)에 있어요.
@@ -34,12 +36,12 @@ Xcode 없이 Command Line Tools만으로 빌드할 수 있어요.
 
 ```bash
 ./scripts/build-mac.sh
-open ~/Library/Caches/ScreenLink/build/ScreenLink.app
+open ~/Library/Caches/Itda/build/Itda.app
 ```
 
-> 프로젝트가 iCloud Drive 안에 있으면 코드 서명이 실패해서, 빌드 결과물은 `~/Library/Caches/ScreenLink/build`에 만들어요.
+> 프로젝트가 iCloud Drive 안에 있으면 코드 서명이 실패해서, 빌드 결과물은 `~/Library/Caches/Itda/build`에 만들어요.
 
-메뉴 막대에 ScreenLink 아이콘이 생겨요. 처음 실행할 때 권한 두 가지를 허용해 주세요.
+메뉴 막대에 Itda 아이콘이 생겨요. 처음 실행할 때 권한 두 가지를 허용해 주세요.
 - **화면 기록**: 화면을 캡처하는 데 필요해요. 시스템 설정 → 개인정보 보호 및 보안 → 화면 및 시스템 오디오 녹음
 - **손쉬운 사용**: 아이패드 터치로 맥을 조작하는 데 필요해요.
 
@@ -49,19 +51,19 @@ open ~/Library/Caches/ScreenLink/build/ScreenLink.app
 
 ```bash
 brew install xcodegen
-xcodegen            # ScreenLink.xcodeproj 생성
-open ScreenLink.xcodeproj
+xcodegen            # Itda.xcodeproj 생성
+open Itda.xcodeproj
 ```
 
-1. Xcode에서 `ScreenLinkViewer` 타깃을 선택해요.
+1. Xcode에서 `ItdaViewer` 타깃을 선택해요.
 2. **Signing & Capabilities** → Team에서 본인 Apple ID를 골라요. 무료 계정이면 앱이 7일 동안 유지돼요.
 3. 아이패드를 케이블로 연결하고 실행해요. 처음 한 번은 아이패드의 설정 → 개인정보 보호 및 보안 → **개발자 모드**를 켜야 해요.
 
-Xcode로 맥 앱을 빌드하고 싶으면 `ScreenLinkHost` 타깃을 실행하면 돼요.
+Xcode로 맥 앱을 빌드하고 싶으면 `ItdaHost` 타깃을 실행하면 돼요.
 
 ## 3. 사용하기
 
-1. 맥에서 ScreenLink를 켜 둬요.
+1. 맥에서 Itda를 켜 둬요.
 2. 아이패드 앱의 목록에서 맥을 누르고 **모드**(서브 모니터 / 미러링)와 **PIN**을 입력해요.
 3. 서브 모니터 모드에서는 맥의 시스템 설정 → 디스플레이에서 아이패드 화면의 위치를 바꿀 수 있어요.
 
@@ -77,7 +79,7 @@ Xcode로 맥 앱을 빌드하고 싶으면 `ScreenLinkHost` 타깃을 실행하�
 **연결이 안 될 때**
 - 두 기기가 같은 Wi‑Fi에 연결되어 있는지 확인해 주세요.
 - 학교나 회사 Wi‑Fi는 기기끼리 통신하는 것을 막는 경우가 많아요. 이럴 때는 아이폰 핫스팟에 두 기기를 함께 연결해 보세요.
-- 아이패드의 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 ScreenLink가 켜져 있는지 확인해 주세요.
+- 아이패드의 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Itda가 켜져 있는지 확인해 주세요.
 
 ## 폴더 구조
 
@@ -95,7 +97,7 @@ project.yml  XcodeGen 프로젝트 설정
 
 ```bash
 ./scripts/build-mac.sh debug
-B=~/Library/Caches/ScreenLink/build
+B=~/Library/Caches/Itda/build
 
 $B/selftest     # 프로토콜, 인코딩→디코딩, TCP 왕복 테스트
 

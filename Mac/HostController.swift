@@ -29,7 +29,7 @@ final class HostController: ObservableObject {
     let hostName = Host.current().localizedName ?? "Mac"
     private var listener: NWListener?
     private var session: HostSession?
-    private let listenerQueue = DispatchQueue(label: "screenlink.listener")
+    private let listenerQueue = DispatchQueue(label: "itda.listener")
 
     init() {
         let saved = UserDefaults.standard.string(forKey: "pin")
@@ -51,7 +51,7 @@ final class HostController: ObservableObject {
         guard listener == nil else { return }
         let listener: NWListener
         do {
-            let port = NWEndpoint.Port(rawValue: ScreenLink.defaultPort)!
+            let port = NWEndpoint.Port(rawValue: Itda.defaultPort)!
             listener = try NWListener(using: MessageConnection.parameters(), on: port)
         } catch {
             // 기본 포트를 쓸 수 없으면 아무 포트나 쓴다. (Bonjour로는 계속 찾을 수 있다)
@@ -61,7 +61,7 @@ final class HostController: ObservableObject {
             }
             listener = any
         }
-        listener.service = NWListener.Service(name: hostName, type: ScreenLink.bonjourType)
+        listener.service = NWListener.Service(name: hostName, type: Itda.bonjourType)
         listener.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in self?.listenerStateChanged(state) }
         }

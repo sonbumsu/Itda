@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
-struct ScreenLinkHostApp: App {
+struct ItdaHostApp: App {
     @StateObject private var host = HostController()
 
     var body: some Scene {

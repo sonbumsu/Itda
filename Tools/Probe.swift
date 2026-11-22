@@ -9,7 +9,7 @@ import VideoToolbox
 
 struct Options {
     var host = "127.0.0.1"
-    var port = ScreenLink.defaultPort
+    var port = Itda.defaultPort
     var pin = ""
     var mode = SessionMode.mirror
     var seconds = 5.0
