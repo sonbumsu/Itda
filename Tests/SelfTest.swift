@@ -1,6 +1,7 @@
 import CoreMedia
 import CoreVideo
 import Foundation
+import ImageIO
 import Network
 import VideoToolbox
 
@@ -227,12 +228,184 @@ func testConnection() {
     }
 }
 
+
+// MARK: - 브라우저 뷰어
+
+/// 메인 큐 작업(웹 서버 콜백)이 돌 수 있게 런루프를 돌리며 기다린다.
+func waitUntil(_ timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while !condition() {
+        if Date() > deadline { return false }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+    return true
+}
+
+func testWebViewer() {
+    test("WebSocket 핸드셰이크 키 (RFC 6455 예시)") {
+        check(WebSocket.acceptKey(for: "dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "accept 키")
+    }
+    test("HTTP 요청 해석") {
+        let raw = "GET /ws?x=1 HTTP/1.1\r\nHost: 192.168.0.5:52021\r\nUpgrade: websocket\r\nConnection: keep-alive, Upgrade\r\n"
+            + "Sec-WebSocket-Key: abc\r\nOrigin: http://192.168.0.5:52021"
+        guard let req = HTTPRequest(Data(raw.utf8)) else { return check(false, "해석 실패") }
+        check(req.method == "GET" && req.path == "/ws", "요청 줄")
+        check(req.isWebSocketUpgrade, "업그레이드 요청")
+        check(req.isSameOrigin, "같은 출처 허용")
+        var other = req
+        other.headers["origin"] = "http://evil.example"
+        check(!other.isSameOrigin, "다른 출처 거부")
+        check(HTTPRequest(Data("hello".utf8)) == nil, "잘못된 요청 거부")
+    }
+    test("WebSocket 프레임 왕복 (마스크, 길이 3종)") {
+        let mask: [UInt8] = [0x12, 0x34, 0x56, 0x78]
+        for size in [0, 5, 125, 126, 300, 65_535, 70_000] {
+            let payload = Data((0..<size).map { UInt8(truncatingIfNeeded: $0 * 31) })
+            let wire = WebSocket.encodeFrame(.binary, payload: payload, mask: mask)
+            guard let (frame, used) = try WebSocket.parseFrame(wire, maxPayload: 1 << 20) else {
+                return check(false, "\(size)바이트 프레임 해석")
+            }
+            check(used == wire.count && frame.payload == payload && frame.opcode == .binary && frame.fin,
+                  "\(size)바이트 프레임")
+            // 덜 도착한 프레임은 nil
+            if size > 0 { try check(try WebSocket.parseFrame(wire.prefix(wire.count - 1), maxPayload: 1 << 20) == nil,
+                                "\(size)바이트 조각") }
+        }
+        // 두 프레임이 붙어 와도 하나씩 읽는다.
+        var two = WebSocket.encodeFrame(.text, payload: Data("a".utf8), mask: mask)
+        two.append(WebSocket.encodeFrame(.ping, payload: Data("b".utf8), mask: mask))
+        let (f1, n1) = try WebSocket.parseFrame(two, maxPayload: 100)!
+        let rest = two.subdata(in: (two.startIndex + n1)..<two.endIndex)
+        let (f2, _) = try WebSocket.parseFrame(rest, maxPayload: 100)!
+        check(f1.opcode == .text && f2.opcode == .ping && f2.payload == Data("b".utf8), "붙어 온 프레임")
+    }
+    test("WebSocket 잘못된 프레임 거부") {
+        let unmasked = WebSocket.encodeFrame(.binary, payload: Data([1]))
+        check((try? WebSocket.parseFrame(unmasked, maxPayload: 10)) == nil, "마스크 없는 클라이언트 프레임")
+        let big = WebSocket.encodeFrame(.binary, payload: Data(count: 200), mask: [1, 2, 3, 4])
+        check((try? WebSocket.parseFrame(big, maxPayload: 100)) == nil, "너무 큰 프레임")
+        let ctl = WebSocket.encodeFrame(.ping, payload: Data(count: 126), mask: [1, 2, 3, 4])
+        check((try? WebSocket.parseFrame(ctl, maxPayload: 1000)) == nil, "너무 큰 제어 프레임")
+    }
+    test("JPEG 프레임 왕복") {
+        let f = JPEGFrame(timestampNs: 987_654_321, data: Data([0xFF, 0xD8, 1, 2, 0xFF, 0xD9]))
+        try check(JPEGFrame(decoding: f.encoded()) == f, "값")
+        check(f.message.type == .videoJPEG, "메시지 타입")
+    }
+    test("JPEG 인코딩 → 디코딩") {
+        let width = 1920, height = 1440
+        let pb = makePixelBuffer(width: width, height: height, luma: 0)
+        // 글자처럼 잘게 바뀌는 무늬를 그려 실제 화면과 비슷한 크기가 나오게 한다.
+        CVPixelBufferLockBaseAddress(pb, [])
+        let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0)!.assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
+        for y in 0..<height { for x in 0..<width { base[y * stride + x] = ((x / 3) ^ (y / 5)) & 1 == 0 ? 30 : 220 } }
+        CVPixelBufferUnlockBaseAddress(pb, [])
+
+        let encoder = JPEGEncoder(quality: 0.7) { _ in }
+        _ = encoder.jpegData(from: pb)   // 처음 한 번은 준비 시간이 들어서 뺀다.
+        let start = Date()
+        var data: Data?
+        for _ in 0..<10 { data = encoder.jpegData(from: pb) }
+        let ms = Date().timeIntervalSince(start) * 100
+        guard let data, let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return check(false, "JPEG 만들기/읽기") }
+        check(data.starts(with: [0xFF, 0xD8]), "JPEG 시작 표시")
+        check(image.width == width && image.height == height, "해상도 유지 (\(image.width)×\(image.height))")
+        print("  · \(width)×\(height) 한 장: \(String(format: "%.1f", ms)) ms, \(data.count / 1024) KB")
+
+        // 비동기 인코딩: 압축 중에 여러 장이 오면 마지막 것만 남는다.
+        let lock = NSLock()
+        var outputs = 0
+        let async = JPEGEncoder(quality: 0.7) { _ in lock.lock(); outputs += 1; lock.unlock() }
+        for i in 0..<20 { async.encode(pb, pts: CMTime(value: CMTimeValue(i), timescale: 60)) }
+        Thread.sleep(forTimeInterval: 1)
+        lock.lock(); let n = outputs; lock.unlock()
+        check(n >= 1 && n < 20, "밀린 프레임은 합쳐짐 (\(n)장 압축)")
+    }
+    test("웹 서버: 페이지와 WebSocket 왕복") {
+        let page = Data(("<!doctype html><title>t</title>" + String(repeating: "가", count: 50_000)).utf8)
+        let server = WebServer(page: page)
+        var port: UInt16 = 0
+        var serverWS: WebSocketConnection?
+        var received: [Message] = []
+        var states: [MessageConnection.State] = []
+        server.onStateChange = { if case .ready(let p) = $0 { port = p } }
+        server.onWebSocket = { ws in
+            serverWS = ws
+            ws.onMessage = { received.append($0) }
+            ws.onStateChange = { states.append($0) }
+            ws.start()
+        }
+        try server.start(port: nil)
+        check(waitUntil(3) { port != 0 }, "서버 준비")
+
+        // 1. 페이지
+        var body: Data?
+        var status = 0
+        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:\(port)/")!) { data, response, _ in
+            body = data
+            status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        }.resume()
+        check(waitUntil(5) { status != 0 }, "페이지 응답")
+        check(status == 200 && body == page, "페이지 내용 그대로 (\(status), \(body?.count ?? 0)바이트)")
+
+        var notFound = 0
+        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:\(port)/nope")!) { _, response, _ in
+            notFound = (response as? HTTPURLResponse)?.statusCode ?? -1
+        }.resume()
+        check(waitUntil(5) { notFound != 0 } && notFound == 404, "없는 경로는 404")
+
+        // 2. WebSocket (Apple의 WebSocket 클라이언트로 접속)
+        let task = URLSession.shared.webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/ws")!)
+        task.maximumMessageSize = 16 * 1024 * 1024   // 기본값 1MB. 브라우저에는 이런 제한이 없다.
+        task.resume()
+        let hello = Message.json(.hello, Hello(deviceName: "web", pin: "1", mode: .mirror, pointWidth: 1, pointHeight: 1,
+                                               scale: 1, maxVideoSide: 1280, jpegQuality: 0.6))
+        task.send(.data(hello.encoded())) { _ in }
+        check(waitUntil(5) { received.count == 1 }, "hello 도착")
+        check((try? received.first?.decodeJSON(Hello.self))??.maxVideoSide == 1280, "hello 내용")
+        guard let ws = serverWS else { return check(false, "서버 쪽 연결") }
+
+        // 서버 → 클라이언트: 2MB짜리 JPEG 프레임 (64비트 길이 프레임)
+        let big = JPEGFrame(timestampNs: 42, data: Data((0..<2_000_000).map { UInt8($0 & 0xFF) }))
+        var clientGot: Data?
+        task.receive { result in if case .success(.data(let d)) = result { clientGot = d } }
+        ws.queue.async { ws.send(big.message) }
+        check(waitUntil(5) { clientGot != nil }, "큰 프레임 받음")
+        check(clientGot == big.message.encoded(), "큰 프레임 내용")
+        check(ws.queue.sync { ws.pendingVideoFrames } == 1, "ack 전에는 밀린 프레임 1")
+
+        task.send(.data(Message(.frameAck).encoded())) { _ in }
+        check(waitUntil(5) { received.count == 2 }, "ack 도착")
+        check(ws.queue.sync { ws.pendingVideoFrames } == 0, "ack 뒤에는 밀린 프레임 0")
+
+        // 3. 클라이언트가 닫으면 서버도 정리된다.
+        task.cancel(with: .normalClosure, reason: nil)
+        check(waitUntil(5) { ws.queue.sync { states.count >= 2 } }, "닫힘 감지")
+        check(ws.queue.sync { states == [.ready, .closed] }, "정상 종료로 처리 (\(states))")
+
+        // 4. 다른 출처의 페이지에서 연 WebSocket은 거부한다.
+        var request = URLRequest(url: URL(string: "ws://127.0.0.1:\(port)/ws")!)
+        request.setValue("http://evil.example", forHTTPHeaderField: "Origin")
+        let evil = URLSession.shared.webSocketTask(with: request)
+        var evilFailed = false
+        evil.resume()
+        evil.receive { result in if case .failure = result { evilFailed = true } }
+        let before = serverWS
+        check(waitUntil(5) { evilFailed }, "다른 출처 거부")
+        check(serverWS === before, "거부된 연결은 서버에 넘기지 않음")
+        server.stop()
+    }
+}
+
 @main
 struct SelfTest {
     static func main() {
         testProtocol()
         testVideoPipeline()
         testConnection()
+        testWebViewer()
         print(failures == 0 ? "\n✅ 통과: \(passed)개" : "\n❌ 실패: \(failures)개 / 통과: \(passed)개")
         exit(failures == 0 ? 0 : 1)
     }

@@ -10,10 +10,11 @@ final class HostSession: @unchecked Sendable {
         var mode: SessionMode
         var width: Int
         var height: Int
+        var viaBrowser: Bool
     }
 
     let queue: DispatchQueue
-    private let conn: MessageConnection
+    private let conn: ViewerTransport
     private let pin: String
     private let hostName: String
     private let injector = InputInjector()
@@ -29,7 +30,7 @@ final class HostSession: @unchecked Sendable {
     private var authenticated = false
     private var ended = false
     private var capturer: ScreenCapturer?
-    private var encoder: VideoEncoder?
+    private var encoder: FrameEncoder?
     private var displayID: CGDirectDisplayID = 0
     private var needsKeyframe = true
     private var lastPixelBuffer: CVPixelBuffer?
@@ -43,14 +44,15 @@ final class HostSession: @unchecked Sendable {
     private var bytesSent = 0
     private var statsStart = Date()
 
-    /// 네트워크가 밀려 전송 대기 프레임이 이보다 많으면 새 프레임을 버린다.
-    private let maxPendingFrames = 3
     private let fps = 60
     private let maxVideoSide = 3072
+    /// 브라우저 뷰어 기본값: JPEG는 H.264보다 훨씬 크므로 해상도를 낮춘다.
+    private let browserDefaultSide = 1920
+    private let browserDefaultQuality = 0.7
 
-    init(connection: NWConnection, pin: String, hostName: String) {
-        queue = DispatchQueue(label: "itda.session", qos: .userInteractive)
-        conn = MessageConnection(connection: connection, queue: queue)
+    init(transport: ViewerTransport, pin: String, hostName: String) {
+        queue = transport.queue
+        conn = transport
         self.pin = pin
         self.hostName = hostName
     }
@@ -99,11 +101,15 @@ final class HostSession: @unchecked Sendable {
             guard authenticated else { return }
             needsKeyframe = true
             encodeLastFrameIfNeeded()
+        case .frameAck:
+            // 브라우저가 한 장을 그렸으니, 버렸던 프레임이 있으면 지금 최신 화면을 보낸다.
+            guard authenticated else { return }
+            encodeLastFrameIfNeeded()
         case .ping:
             conn.send(Message(.pong, payload: message.payload))
         case .bye:
             end(reason: nil)
-        case .helloAck, .video, .pong:
+        case .helloAck, .video, .videoJPEG, .pong:
             break
         }
     }
@@ -136,13 +142,17 @@ final class HostSession: @unchecked Sendable {
         guard let (id, rawWidth, rawHeight) = target, rawWidth > 0, rawHeight > 0 else {
             return queue.async { self.reject(hello.mode == .extend ? "가상 디스플레이를 만들지 못했어요." : "화면 정보를 읽지 못했어요.") }
         }
-        let (width, height) = Self.fit(width: rawWidth, height: rawHeight, maxSide: maxVideoSide)
+        let browser = conn.codec == .jpeg
+        let maxSide = browser ? min(maxVideoSide, max(640, hello.maxVideoSide ?? browserDefaultSide)) : maxVideoSide
+        let (width, height) = Self.fit(width: rawWidth, height: rawHeight, maxSide: maxSide)
         let fps = min(self.fps, max(15, hello.maxFPS))
+        let quality = hello.jpegQuality ?? browserDefaultQuality
 
         // 2. 인코더와 캡처 준비
         let ready: Bool = await withCheckedContinuation { cont in
             queue.async {
-                cont.resume(returning: self.preparePipeline(displayID: id, width: width, height: height, fps: fps))
+                cont.resume(returning: self.preparePipeline(displayID: id, width: width, height: height,
+                                                            fps: fps, jpegQuality: quality))
             }
         }
         guard ready, let capturer = queue.sync(execute: { self.capturer }) else { return }
@@ -157,7 +167,7 @@ final class HostSession: @unchecked Sendable {
             }
         }
 
-        let info = Info(deviceName: hello.deviceName, mode: hello.mode, width: width, height: height)
+        let info = Info(deviceName: hello.deviceName, mode: hello.mode, width: width, height: height, viaBrowser: browser)
         queue.async {
             guard !self.ended else { return }
             self.statsStart = Date()
@@ -186,16 +196,25 @@ final class HostSession: @unchecked Sendable {
     }
 
     /// queue에서 호출한다. 인코더와 캡처 객체를 만들고 수락 응답을 보낸다.
-    private func preparePipeline(displayID id: CGDirectDisplayID, width: Int, height: Int, fps: Int) -> Bool {
+    private func preparePipeline(displayID id: CGDirectDisplayID, width: Int, height: Int, fps: Int,
+                                 jpegQuality: Double) -> Bool {
         guard !ended else { return false }
         do {
             displayID = id
-            encoder = try VideoEncoder(
-                width: width, height: height, fps: fps,
-                bitrate: VideoEncoder.defaultBitrate(width: width, height: height, fps: fps)
-            ) { [weak self] frame in
-                guard let self else { return }
-                self.queue.async { self.send(frame) }
+            switch conn.codec {
+            case .h264:
+                encoder = try VideoEncoder(
+                    width: width, height: height, fps: fps,
+                    bitrate: VideoEncoder.defaultBitrate(width: width, height: height, fps: fps)
+                ) { [weak self] frame in
+                    guard let self else { return }
+                    self.queue.async { self.send(frame.message) }
+                }
+            case .jpeg:
+                encoder = JPEGEncoder(quality: jpegQuality) { [weak self] frame in
+                    guard let self else { return }
+                    self.queue.async { self.send(frame.message) }
+                }
             }
             let capturer = ScreenCapturer(queue: queue) { [weak self] pixelBuffer, pts in
                 self?.encode(pixelBuffer, pts: pts)
@@ -228,7 +247,7 @@ final class HostSession: @unchecked Sendable {
     private func encode(_ pixelBuffer: CVPixelBuffer, pts: CMTime) {
         guard !ended, let encoder else { return }
         lastPixelBuffer = pixelBuffer
-        if conn.pendingVideoFrames >= maxPendingFrames {
+        if conn.pendingVideoFrames >= conn.maxPendingVideoFrames {
             // 프레임을 버렸으니 다음에 보내는 프레임은 반드시 키프레임이어야 한다.
             needsKeyframe = true
             scheduleRetry()
@@ -254,9 +273,8 @@ final class HostSession: @unchecked Sendable {
         encode(pixelBuffer, pts: CMClockGetTime(CMClockGetHostTimeClock()))
     }
 
-    private func send(_ frame: VideoFrame) {
+    private func send(_ message: Message) {
         guard !ended else { return }
-        let message = frame.message
         conn.send(message)
         framesSent += 1
         bytesSent += message.payload.count
@@ -292,5 +310,20 @@ final class HostSession: @unchecked Sendable {
                 self.onEnded?(reason)
             }
         }
+    }
+}
+
+/// 화면 한 장을 뷰어에게 보낼 형식으로 압축하는 것
+protocol FrameEncoder: AnyObject {
+    func encode(_ pixelBuffer: CVPixelBuffer, pts: CMTime, forceKeyframe: Bool)
+    func invalidate()
+}
+
+extension VideoEncoder: FrameEncoder {}
+
+extension JPEGEncoder: FrameEncoder {
+    /// JPEG는 프레임마다 독립적이라 키프레임 요청은 무시한다.
+    func encode(_ pixelBuffer: CVPixelBuffer, pts: CMTime, forceKeyframe: Bool) {
+        encode(pixelBuffer, pts: pts)
     }
 }

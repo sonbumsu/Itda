@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Itda">
+<meta name="theme-color" content="#000000">
+<title>Itda</title>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --card: #ffffff;
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --line: #d2d2d7;
+    --accent: #0a84ff;
+    --danger: #d70015;
+    --seg: #e8e8ed;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --card: #1c1c1e;
+      --text: #f5f5f7;
+      --muted: #98989d;
+      --line: #38383a;
+      --danger: #ff453a;
+      --seg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  [hidden] { display: none !important; }
+
+  /* 연결 화면 */
+  #connect {
+    min-height: 100%; display: flex; align-items: center; justify-content: center;
+    padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  .card { width: 100%; max-width: 420px; background: var(--card); border-radius: 18px; padding: 28px 24px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+  .sub { margin: 4px 0 24px; color: var(--muted); font-size: 15px; }
+  label { display: block; margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  #pin {
+    width: 100%; padding: 12px 14px; font: inherit; font-size: 24px; letter-spacing: 0.3em; text-align: center;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text);
+  }
+  #pin:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  .seg { display: flex; gap: 4px; padding: 3px; background: var(--seg); border-radius: 11px; }
+  .seg button {
+    flex: 1; padding: 9px 6px; font: inherit; font-size: 15px; border: 0; border-radius: 9px;
+    background: transparent; color: var(--text); cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .hint { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+  #go {
+    width: 100%; margin-top: 26px; padding: 14px; font: inherit; font-weight: 600; border: 0; border-radius: 12px;
+    background: var(--accent); color: #fff; cursor: pointer;
+  }
+  #go:disabled { opacity: .5; }
+  #error { margin: 14px 0 0; color: var(--danger); font-size: 15px; min-height: 1.45em; }
+  details { margin-top: 22px; font-size: 14px; color: var(--muted); }
+  details summary { cursor: pointer; }
+  details ul { padding-left: 18px; margin: 8px 0 0; }
+
+  /* 스트리밍 화면 */
+  #stream { position: fixed; inset: 0; background: #000; overflow: hidden; }
+  #screen { position: absolute; image-rendering: auto; }
+  #surface { position: absolute; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #bar {
+    position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+    max-width: calc(100% - 32px); padding: 8px; border-radius: 14px;
+    background: rgba(30,30,32,.88); color: #f5f5f7; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+    font-size: 14px; z-index: 2;
+  }
+  #bar button {
+    padding: 8px 12px; font: inherit; border: 0; border-radius: 9px; background: rgba(255,255,255,.14); color: inherit; cursor: pointer;
+  }
+  #bar button[aria-pressed="true"] { background: #f5f5f7; color: #1d1d1f; }
+  #bar .danger { background: #ff453a; color: #fff; }
+  #stats { padding: 0 6px; font-variant-numeric: tabular-nums; color: #c7c7cc; white-space: nowrap; }
+  #toast {
+    position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 12px; text-align: center;
+    background: rgba(30,30,32,.88); color: #f5f5f7; font-size: 15px; z-index: 2; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<main id="connect">
+  <form class="card" id="form" autocomplete="off">
+    <h1>Itda</h1>
+    <p class="sub">맥 화면을 이 브라우저에서 바로 봐요. 앱 설치는 필요 없어요.</p>
+
+    <label for="pin">PIN (맥 메뉴 막대의 Itda 메뉴에 있어요)</label>
+    <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" required>
+
+    <label id="modeLabel">모드</label>
+    <div class="seg" role="group" aria-labelledby="modeLabel" data-name="mode">
+      <button type="button" data-value="extend">서브 모니터</button>
+      <button type="button" data-value="mirror">미러링</button>
+    </div>
+
+    <label id="qualityLabel">화질</label>
+    <div class="seg" role="group" aria-labelledby="qualityLabel" data-name="quality">
+      <button type="button" data-value="fast">빠르게</button>
+      <button type="button" data-value="balanced">균형</button>
+      <button type="button" data-value="sharp">선명하게</button>
+    </div>
+    <p class="hint" id="qualityHint"></p>
+
+    <button id="go" type="submit">연결</button>
+    <p id="error" role="alert"></p>
+
+    <details>
+      <summary>사용법과 연결이 안 될 때</summary>
+      <ul>
+        <li>한 손가락 탭: 클릭 · 드래그: 끌기 · 길게 누르기: 오른쪽 클릭</li>
+        <li>두 손가락 드래그: 스크롤 · 세 손가락 탭: 메뉴 열기</li>
+        <li>공유 버튼 → "홈 화면에 추가"로 열면 주소창 없이 전체 화면으로 볼 수 있어요.</li>
+        <li>서브 모니터로 오래 볼 때는 설정 → 디스플레이 및 밝기 → 자동 잠금을 "안 함"으로 바꿔 두세요.</li>
+        <li>맥과 같은 Wi‑Fi에 연결돼 있어야 해요. 학교·회사 Wi‑Fi에서 안 되면 아이폰 핫스팟에 두 기기를 함께 연결해 보세요.</li>
+      </ul>
+    </details>
+  </form>
+</main>
+
+<div id="stream" hidden>
+  <canvas id="screen"></canvas>
+  <div id="surface"></div>
+  <div id="bar" hidden>
+    <span id="stats">연결 중…</span>
+    <button type="button" id="fullscreen">전체 화면</button>
+    <button type="button" id="viewOnly" aria-pressed="false">보기 전용</button>
+    <button type="button" id="hideBar">닫기</button>
+    <button type="button" id="disconnect" class="danger">연결 끊기</button>
+  </div>
+  <div id="toast" hidden></div>
+</div>
+
+<script>
+"use strict";
+
+// ───────────── 프로토콜 (Shared/Protocol.swift와 같아야 함) ─────────────
+// 메시지: [type u8][length u32 BE][payload]
+const PROTOCOL_VERSION = 1;
+const T = { hello: 1, helloAck: 2, input: 4, ping: 6, pong: 7, bye: 8, videoJPEG: 9, frameAck: 10 };
+const K = { move: 1, leftDown: 2, leftDrag: 3, leftUp: 4, rightClick: 5, scroll: 6 };
+
+const QUALITY = {
+  fast:     { maxVideoSide: 1280, jpegQuality: 0.6,  maxFPS: 60, hint: "글자가 조금 흐리지만 움직임이 부드러워요." },
+  balanced: { maxVideoSide: 1920, jpegQuality: 0.7,  maxFPS: 30, hint: "대부분의 Wi‑Fi에서 무난해요." },
+  sharp:    { maxVideoSide: 2732, jpegQuality: 0.82, maxFPS: 30, hint: "글자가 가장 선명해요. 빠른 Wi‑Fi가 필요해요." },
+};
+
+function encodeMessage(type, payload) {
+  const body = payload || new Uint8Array(0);
+  const out = new Uint8Array(5 + body.length);
+  const v = new DataView(out.buffer);
+  v.setUint8(0, type);
+  v.setUint32(1, body.length, false);
+  out.set(body, 5);
+  return out;
+}
+
+function encodeInput(kind, x, y, dx, dy) {
+  const p = new Uint8Array(17);
+  const v = new DataView(p.buffer);
+  v.setUint8(0, kind);
+  v.setFloat32(1, x, false);
+  v.setFloat32(5, y, false);
+  v.setFloat32(9, dx, false);
+  v.setFloat32(13, dy, false);
+  return p;
+}
+
+// ───────────── 화면 요소 ─────────────
+const $ = (id) => document.getElementById(id);
+const connectView = $("connect"), streamView = $("stream");
+const form = $("form"), pinInput = $("pin"), goButton = $("go"), errorText = $("error");
+const canvas = $("screen"), ctx = canvas.getContext("2d", { alpha: false });
+const surface = $("surface"), bar = $("bar"), statsText = $("stats"), toast = $("toast");
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+const choice = { mode: store.get("itda.mode") || "extend", quality: store.get("itda.quality") || "balanced" };
+if (!QUALITY[choice.quality]) choice.quality = "balanced";
+if (choice.mode !== "extend" && choice.mode !== "mirror") choice.mode = "extend";
+
+function renderSegments() {
+  for (const seg of document.querySelectorAll(".seg")) {
+    for (const b of seg.querySelectorAll("button")) {
+      b.setAttribute("aria-pressed", String(b.dataset.value === choice[seg.dataset.name]));
+    }
+  }
+  $("qualityHint").textContent = QUALITY[choice.quality].hint;
+}
+for (const seg of document.querySelectorAll(".seg")) {
+  seg.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    choice[seg.dataset.name] = b.dataset.value;
+    store.set("itda." + seg.dataset.name, b.dataset.value);
+    renderSegments();
+  });
+}
+renderSegments();
+
+// 주소 뒤에 #pin=123456 을 붙이면 PIN을 미리 채운다.
+const hashPin = /pin=(\d{6})/.exec(location.hash);
+pinInput.value = hashPin ? hashPin[1] : (store.get("itda.pin") || "");
+pinInput.addEventListener("input", () => { pinInput.value = pinInput.value.replace(/\D/g, "").slice(0, 6); });
+
+// ───────────── 연결 ─────────────
+let ws = null;
+let session = null;   // 연결된 동안의 상태
+
+const isTouchDevice = navigator.maxTouchPoints > 1;
+const deviceName = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && isTouchDevice)
+  ? "iPad (Safari)" : /iPhone/.test(navigator.userAgent) ? "iPhone (Safari)" : "브라우저";
+
+function screenSize() {
+  // 아이패드 Safari의 screen.width/height는 회전해도 바뀌지 않아서, 지금 방향에 맞춰 돌린다.
+  let w = screen.width, h = screen.height;
+  if (isTouchDevice) {
+    const landscape = window.innerWidth > window.innerHeight;
+    const long = Math.max(w, h), short = Math.min(w, h);
+    w = landscape ? long : short;
+    h = landscape ? short : long;
+  }
+  return { w: Math.round(w), h: Math.round(h), scale: window.devicePixelRatio >= 1.5 ? 2 : 1 };
+}
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const pin = pinInput.value.trim();
+  if (!/^\d{6}$/.test(pin)) { showError("PIN 6자리를 입력해 주세요."); return; }
+  store.set("itda.pin", pin);
+  connect({ pin, mode: choice.mode, quality: choice.quality }, 0);
+});
+
+function showError(msg) { errorText.textContent = msg || ""; }
+
+function connect(params, attempt) {
+  showError("");
+  goButton.disabled = true;
+  goButton.textContent = attempt > 0 ? "다시 연결하는 중…" : "연결하는 중…";
+
+  const socket = new WebSocket(`ws://${location.host}/ws`);
+  socket.binaryType = "arraybuffer";
+  ws = socket;
+  const s = {
+    socket, params, attempt, accepted: false, userClosed: false, closeReason: null,
+    videoW: 0, videoH: 0, rect: { x: 0, y: 0, w: 1, h: 1 },
+    drawChain: Promise.resolve(), frames: 0, bytes: 0, statsStart: performance.now(), rtt: null,
+    pingTimer: null, statsTimer: null,
+  };
+  session = s;
+
+  socket.onopen = () => {
+    const size = screenSize();
+    const q = QUALITY[params.quality];
+    const hello = {
+      protocolVersion: PROTOCOL_VERSION, deviceName, pin: params.pin, mode: params.mode,
+      pointWidth: size.w, pointHeight: size.h, scale: size.scale,
+      maxFPS: q.maxFPS, maxVideoSide: q.maxVideoSide, jpegQuality: q.jpegQuality,
+    };
+    socket.send(encodeMessage(T.hello, new TextEncoder().encode(JSON.stringify(hello))));
+  };
+
+  socket.onmessage = (e) => {
+    if (session !== s) return;
+    const data = new Uint8Array(e.data);
+    if (data.length < 5) return;
+    const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const type = v.getUint8(0);
+    const payload = data.subarray(5, 5 + v.getUint32(1, false));
+    switch (type) {
+      case T.helloAck: onHelloAck(s, JSON.parse(new TextDecoder().decode(payload))); break;
+      case T.videoJPEG: onFrame(s, payload); break;
+      case T.ping: send(T.pong, payload); break;
+      case T.pong: s.rtt = performance.now() - new DataView(payload.buffer, payload.byteOffset, 8).getFloat64(0, false); break;
+      case T.bye: s.closeReason = "맥에서 연결을 끊었어요."; s.userClosed = true; break;
+    }
+  };
+
+  socket.onclose = () => {
+    if (session !== s) return;
+    clearInterval(s.pingTimer);
+    clearInterval(s.statsTimer);
+    session = null;
+    ws = null;
+    // 연결돼 있다가 예기치 않게 끊겼으면 10초 동안 다시 연결해 본다. (SPEC F-05)
+    if (s.accepted && !s.userClosed && attempt < 5) {
+      showToast("연결이 끊겼어요. 다시 연결하는 중…", 0);
+      setTimeout(() => connect(params, attempt + 1), 2000);
+      return;
+    }
+    if (!s.accepted && !s.userClosed && attempt > 0 && attempt < 5) {
+      setTimeout(() => connect(params, attempt + 1), 2000);
+      return;
+    }
+    leaveStream(s.closeReason || (s.accepted || attempt > 0
+      ? "연결이 끊겼어요."
+      : "맥에 연결하지 못했어요. 맥에서 Itda가 켜져 있는지 확인해 주세요."));
+  };
+}
+
+function send(type, payload) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(encodeMessage(type, payload));
+}
+
+function onHelloAck(s, ack) {
+  if (!ack.accepted) {
+    s.userClosed = true;
+    s.closeReason = ack.reason || "연결을 거절당했어요.";
+    s.socket.close();
+    return;
+  }
+  s.accepted = true;
+  s.videoW = ack.videoWidth;
+  s.videoH = ack.videoHeight;
+  canvas.width = ack.videoWidth;
+  canvas.height = ack.videoHeight;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  connectView.hidden = true;
+  streamView.hidden = false;
+  goButton.disabled = false;
+  goButton.textContent = "연결";
+  layout();
+  hideToast();
+  if (s.attempt === 0) {
+    bar.hidden = false;
+    showToast("세 손가락으로 탭하면 메뉴가 열려요.", 4000);
+    setTimeout(() => { if (session === s) bar.hidden = true; }, 4000);
+  }
+
+  s.pingTimer = setInterval(() => {
+    const p = new Uint8Array(8);
+    new DataView(p.buffer).setFloat64(0, performance.now(), false);
+    send(T.ping, p);
+  }, 1000);
+  s.statsTimer = setInterval(() => {
+    const sec = (performance.now() - s.statsStart) / 1000;
+    const fps = s.frames / sec, mbps = s.bytes * 8 / sec / 1e6;
+    statsText.textContent = `${s.videoW}×${s.videoH} · ${fps.toFixed(0)} fps · ${mbps.toFixed(1)} Mbps`
+      + (s.rtt != null ? ` · ${s.rtt.toFixed(0)} ms` : "");
+    s.frames = 0; s.bytes = 0; s.statsStart = performance.now();
+  }, 1000);
+}
+
+function onFrame(s, payload) {
+  // [timestamp 8B][JPEG]. 받은 순서대로 그리고, 그린 뒤에 ack를 보낸다.
+  const jpeg = payload.slice(8);
+  s.bytes += payload.length;
+  s.drawChain = s.drawChain.then(async () => {
+    try {
+      const bitmap = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }));
+      if (session === s) {
+        if (bitmap.width !== canvas.width || bitmap.height !== canvas.height) {
+          canvas.width = bitmap.width; canvas.height = bitmap.height;
+          s.videoW = bitmap.width; s.videoH = bitmap.height;
+          layout();
+        }
+        ctx.drawImage(bitmap, 0, 0);
+        s.frames++;
+      }
+      bitmap.close && bitmap.close();
+    } catch (err) {
+      console.warn("프레임 디코딩 실패", err);
+    }
+    if (session === s) send(T.frameAck);
+  });
+}
+
+function leaveStream(message) {
+  streamView.hidden = true;
+  connectView.hidden = false;
+  bar.hidden = true;
+  hideToast();
+  goButton.disabled = false;
+  goButton.textContent = "연결";
+  showError(message);
+  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+}
+
+function disconnect() {
+  const s = session;
+  if (!s) return;
+  s.userClosed = true;
+  s.closeReason = "";
+  send(T.bye);
+  s.socket.close();
+}
+
+// ───────────── 화면 배치 (레터박스) ─────────────
+function layout() {
+  const s = session;
+  if (!s || !s.videoW) return;
+  const W = window.innerWidth, H = window.innerHeight;
+  const scale = Math.min(W / s.videoW, H / s.videoH);
+  const w = s.videoW * scale, h = s.videoH * scale;
+  s.rect = { x: (W - w) / 2, y: (H - h) / 2, w, h };
+  Object.assign(canvas.style, { left: s.rect.x + "px", top: s.rect.y + "px", width: w + "px", height: h + "px" });
+}
+window.addEventListener("resize", layout);
+
+// ───────────── 입력 (iPad/StreamView.swift와 같은 규칙) ─────────────
+let viewOnly = false;
+
+function normalized(p) {
+  const r = session ? session.rect : { x: 0, y: 0, w: 1, h: 1 };
+  const x = Math.min(Math.max((p.x - r.x) / r.w, 0), 1);
+  const y = Math.min(Math.max((p.y - r.y) / r.h, 0), 1);
+  return { x, y };
+}
+
+function emit(kind, p) {
+  if (viewOnly || !session || !session.accepted) return;
+  const n = normalized(p);
+  send(T.input, encodeInput(kind, n.x, n.y, 0, 0));
+}
+
+function emitScroll(dx, dy) {
+  if (viewOnly || !session || !session.accepted) return;
+  send(T.input, encodeInput(K.scroll, 0, 0, dx, dy));
+}
+
+const TAP_SLOP = 10, LONG_PRESS_MS = 500, SCROLL_MULTIPLIER = 2;
+const active = new Map();   // touch id → { x, y, sx, sy, stylus } (추가된 순서 유지)
+let phase = { name: "idle" };
+let longPressTimer = null, gestureStart = 0, maxTouches = 0, gestureMoved = false;
+
+const pointOf = (t) => ({ x: t.clientX, y: t.clientY });
+const first = () => active.values().next().value;
+function centroid() {
+  let x = 0, y = 0;
+  for (const t of active.values()) { x += t.x; y += t.y; }
+  return { x: x / active.size, y: y / active.size };
+}
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function scheduleLongPress(p) {
+  cancelLongPress();
+  longPressTimer = setTimeout(() => {
+    if (phase.name !== "pending") return;
+    emit(K.rightClick, p);
+    phase = { name: "longPressed" };
+  }, LONG_PRESS_MS);
+}
+function cancelLongPress() { clearTimeout(longPressTimer); longPressTimer = null; }
+
+surface.addEventListener("touchstart", (e) => {
+  e.preventDefault();
+  if (active.size === 0) { gestureStart = e.timeStamp; maxTouches = 0; gestureMoved = false; }
+  for (const t of e.changedTouches) {
+    const p = pointOf(t);
+    active.set(t.identifier, { x: p.x, y: p.y, sx: p.x, sy: p.y, stylus: t.touchType === "stylus" });
+  }
+  maxTouches = Math.max(maxTouches, active.size);
+
+  if (active.size === 1) {
+    const t = first();
+    emit(K.move, t);
+    if (t.stylus) {
+      // 애플펜슬은 바로 누르고 끈다. (그림 그리기용)
+      emit(K.leftDown, t);
+      phase = { name: "dragging", last: { x: t.x, y: t.y } };
+    } else {
+      phase = { name: "pending", start: { x: t.x, y: t.y } };
+      scheduleLongPress({ x: t.x, y: t.y });
+    }
+  } else {
+    cancelLongPress();
+    if (phase.name === "dragging") emit(K.leftUp, phase.last);
+    phase = active.size === 2 ? { name: "scrolling", last: centroid() } : { name: "ignored" };
+  }
+}, { passive: false });
+
+surface.addEventListener("touchmove", (e) => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    const a = active.get(t.identifier);
+    if (a) { a.x = t.clientX; a.y = t.clientY; }
+  }
+  const t = first();
+  if (!t) return;
+  switch (phase.name) {
+    case "pending":
+      if (dist(t, phase.start) > TAP_SLOP) {
+        cancelLongPress();
+        gestureMoved = true;
+        emit(K.leftDown, phase.start);
+        emit(K.leftDrag, t);
+        phase = { name: "dragging", last: { x: t.x, y: t.y } };
+      }
+      break;
+    case "dragging":
+      emit(K.leftDrag, t);
+      gestureMoved = true;
+      phase.last = { x: t.x, y: t.y };
+      break;
+    case "scrolling": {
+      const c = centroid();
+      const dx = c.x - phase.last.x, dy = c.y - phase.last.y;
+      if (Math.abs(dx) + Math.abs(dy) > 0.5) {
+        gestureMoved = true;
+        emitScroll(dx * SCROLL_MULTIPLIER, dy * SCROLL_MULTIPLIER);
+        phase.last = c;
+      }
+      break;
+    }
+    case "ignored":
+      for (const a of active.values()) if (Math.hypot(a.x - a.sx, a.y - a.sy) > TAP_SLOP) gestureMoved = true;
+      break;
+  }
+}, { passive: false });
+
+function touchFinished(e, cancelled) {
+  e.preventDefault();
+  const end = first() ? { x: first().x, y: first().y } : null;
+  for (const t of e.changedTouches) active.delete(t.identifier);
+
+  switch (phase.name) {
+    case "pending":
+      cancelLongPress();
+      if (!cancelled) { emit(K.leftDown, phase.start); emit(K.leftUp, phase.start); }
+      break;
+    case "dragging":
+      emit(K.leftUp, end || phase.last);
+      break;
+    case "scrolling":
+      // 손가락 하나만 떼면 남은 손가락 기준으로 계속 스크롤한다.
+      if (active.size > 0) phase = { name: "scrolling", last: centroid() };
+      break;
+  }
+
+  if (active.size > 0) return;
+  if (!cancelled && maxTouches === 3 && !gestureMoved && e.timeStamp - gestureStart < 500) toggleBar();
+  phase = { name: "idle" };
+}
+surface.addEventListener("touchend", (e) => touchFinished(e, false), { passive: false });
+surface.addEventListener("touchcancel", (e) => touchFinished(e, true), { passive: false });
+// Safari의 핀치 확대를 막는다.
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+
+// 마우스가 있는 컴퓨터 브라우저에서 시험할 때
+let mouseDown = false, moveQueued = null;
+surface.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  mouseDown = true;
+  emit(K.move, pointOf(e));
+  emit(K.leftDown, pointOf(e));
+});
+surface.addEventListener("mousemove", (e) => {
+  if (mouseDown) { emit(K.leftDrag, pointOf(e)); return; }
+  // 마우스 이동은 화면 갱신에 맞춰 한 번만 보낸다.
+  if (!moveQueued) requestAnimationFrame(() => { emit(K.move, moveQueued); moveQueued = null; });
+  moveQueued = pointOf(e);
+});
+window.addEventListener("mouseup", (e) => {
+  if (!mouseDown || e.button !== 0) return;
+  mouseDown = false;
+  emit(K.leftUp, pointOf(e));
+});
+surface.addEventListener("contextmenu", (e) => { e.preventDefault(); emit(K.rightClick, pointOf(e)); });
+surface.addEventListener("wheel", (e) => { e.preventDefault(); emitScroll(-e.deltaX, -e.deltaY); }, { passive: false });
+
+// ───────────── 컨트롤 막대 ─────────────
+function toggleBar() { bar.hidden = !bar.hidden; }
+$("hideBar").addEventListener("click", () => { bar.hidden = true; });
+$("disconnect").addEventListener("click", disconnect);
+$("viewOnly").addEventListener("click", (e) => {
+  viewOnly = !viewOnly;
+  e.currentTarget.setAttribute("aria-pressed", String(viewOnly));
+  showToast(viewOnly ? "보기 전용: 터치가 맥으로 전달되지 않아요." : "터치로 맥을 조작할 수 있어요.", 2000);
+});
+
+const fsButton = $("fullscreen");
+const root = document.documentElement;
+const requestFS = root.requestFullscreen || root.webkitRequestFullscreen;
+if (!requestFS) fsButton.hidden = true;
+fsButton.addEventListener("click", () => {
+  const inFS = document.fullscreenElement || document.webkitFullscreenElement;
+  if (inFS) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else {
+    const r = requestFS.call(root);
+    if (r && r.catch) r.catch(() => showToast("전체 화면으로 바꾸지 못했어요. 공유 → 홈 화면에 추가를 써 보세요.", 3000));
+  }
+});
+
+let toastTimer = null;
+function showToast(msg, ms) {
+  toast.textContent = msg;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  if (ms) toastTimer = setTimeout(hideToast, ms);
+}
+function hideToast() { clearTimeout(toastTimer); toast.hidden = true; }
+</script>
+</body>
+</html>

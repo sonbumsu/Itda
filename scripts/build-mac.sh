@@ -28,6 +28,8 @@ swiftc "${FLAGS[@]}" \
   "$SRC"/Shared/*.swift "$SRC"/Mac/*.swift \
   -framework CoreGraphics -framework ScreenCaptureKit -framework VideoToolbox \
   -o "$APP/Contents/MacOS/Itda"
+mkdir -p "$APP/Contents/Resources"
+cp "$SRC/Mac/Web/viewer.html" "$APP/Contents/Resources/"
 sed -e 's/$(EXECUTABLE_NAME)/Itda/' \
     -e 's/$(PRODUCT_BUNDLE_IDENTIFIER)/com.sonbumsu.itda.host/' \
     Mac/Info.plist > "$APP/Contents/Info.plist"
@@ -38,6 +40,7 @@ codesign --force --sign - --identifier com.sonbumsu.itda.host "$APP"
 echo "▶ 테스트 도구 빌드"
 swiftc "${FLAGS[@]}" "$SRC"/Shared/*.swift "$SRC/Tests/SelfTest.swift" \
   "$SRC/Mac/VideoEncoder.swift" "$SRC/Mac/InputInjector.swift" \
+  "$SRC/Mac/ViewerTransport.swift" "$SRC/Mac/WebSocket.swift" "$SRC/Mac/WebServer.swift" "$SRC/Mac/JPEGEncoder.swift" \
   -framework VideoToolbox -o "$OUT/selftest"
 swiftc "${FLAGS[@]}" "$SRC"/Shared/*.swift "$SRC/Tools/Probe.swift" -framework VideoToolbox -o "$OUT/probe"
 

@@ -111,7 +111,7 @@ final class ViewerConnection: @unchecked Sendable {
             }
         case .bye:
             end(reason: "맥에서 연결을 끊었어요.")
-        case .hello, .input, .requestKeyframe:
+        case .hello, .input, .requestKeyframe, .videoJPEG, .frameAck:
             break
         }
     }

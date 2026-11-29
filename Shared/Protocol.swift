@@ -7,6 +7,8 @@ public enum Itda {
     public static let protocolVersion = 1
     public static let bonjourType = "_itda._tcp"
     public static let defaultPort: UInt16 = 52020
+    /// 브라우저 뷰어(웹 페이지 + WebSocket) 포트
+    public static let webPort: UInt16 = 52021
 }
 
 public enum MessageType: UInt8, Sendable {
@@ -18,6 +20,8 @@ public enum MessageType: UInt8, Sendable {
     case ping = 6
     case pong = 7
     case bye = 8
+    case videoJPEG = 9       // 호스트 → 브라우저 뷰어 (binary: JPEGFrame)
+    case frameAck = 10       // 브라우저 뷰어 → 호스트 (빈 payload): 프레임 하나를 화면에 그렸음
 }
 
 public enum ProtocolError: Error, Equatable {
@@ -84,9 +88,13 @@ public struct Hello: Codable, Sendable, Equatable {
     public var pointHeight: Int
     public var scale: Double
     public var maxFPS: Int
+    /// 브라우저 뷰어 전용: 영상의 긴 변 최대 길이(픽셀)와 JPEG 화질(0...1). 없으면 호스트 기본값을 쓴다.
+    public var maxVideoSide: Int?
+    public var jpegQuality: Double?
 
     public init(deviceName: String, pin: String, mode: SessionMode,
-                pointWidth: Int, pointHeight: Int, scale: Double, maxFPS: Int = 60) {
+                pointWidth: Int, pointHeight: Int, scale: Double, maxFPS: Int = 60,
+                maxVideoSide: Int? = nil, jpegQuality: Double? = nil) {
         self.protocolVersion = Itda.protocolVersion
         self.deviceName = deviceName
         self.pin = pin
@@ -95,6 +103,8 @@ public struct Hello: Codable, Sendable, Equatable {
         self.pointHeight = pointHeight
         self.scale = scale
         self.maxFPS = maxFPS
+        self.maxVideoSide = maxVideoSide
+        self.jpegQuality = jpegQuality
     }
 }
 
@@ -215,6 +225,34 @@ public struct VideoFrame: Sendable, Equatable {
     }
 
     public var message: Message { Message(.video, payload: encoded()) }
+}
+
+/// 브라우저 뷰어로 보내는 JPEG 프레임 한 장. 프레임마다 독립적이라 키프레임 개념이 없다.
+///
+/// 형식: `[timestampNs: UInt64 BE][JPEG 바이트]`
+public struct JPEGFrame: Sendable, Equatable {
+    public var timestampNs: UInt64
+    public var data: Data
+
+    public init(timestampNs: UInt64, data: Data) {
+        self.timestampNs = timestampNs
+        self.data = data
+    }
+
+    public func encoded() -> Data {
+        var d = Data(capacity: 8 + data.count)
+        d.appendBE(timestampNs)
+        d.append(data)
+        return d
+    }
+
+    public init(decoding payload: Data) throws {
+        var r = ByteReader(payload)
+        timestampNs = try r.readUInt64()
+        data = r.readRemaining()
+    }
+
+    public var message: Message { Message(.videoJPEG, payload: encoded()) }
 }
 
 // MARK: - 바이트 도우미

@@ -19,6 +19,9 @@ final class HostController: ObservableObject {
     @Published private(set) var screenRecordingGranted = CGPreflightScreenCaptureAccess()
     @Published private(set) var accessibilityGranted = InputInjector.isTrusted
     @Published private(set) var port: UInt16?
+    /// 브라우저 뷰어 포트
+    @Published private(set) var webPort: UInt16?
+    @Published private(set) var webError: String?
     @Published var inputEnabled = true {
         didSet {
             let enabled = inputEnabled
@@ -28,6 +31,7 @@ final class HostController: ObservableObject {
 
     let hostName = Host.current().localizedName ?? "Mac"
     private var listener: NWListener?
+    private var webServer: WebServer?
     private var session: HostSession?
     private let listenerQueue = DispatchQueue(label: "itda.listener")
 
@@ -48,6 +52,7 @@ final class HostController: ObservableObject {
     // MARK: - 리스너
 
     func start() {
+        startWebServer()
         guard listener == nil else { return }
         let listener: NWListener
         do {
@@ -66,7 +71,9 @@ final class HostController: ObservableObject {
             Task { @MainActor in self?.listenerStateChanged(state) }
         }
         listener.newConnectionHandler = { [weak self] connection in
-            Task { @MainActor in self?.accept(connection) }
+            let transport = MessageConnection(
+                connection: connection, queue: DispatchQueue(label: "itda.session", qos: .userInteractive))
+            Task { @MainActor in self?.accept(transport) }
         }
         listener.start(queue: listenerQueue)
         self.listener = listener
@@ -88,13 +95,75 @@ final class HostController: ObservableObject {
         }
     }
 
-    private func accept(_ connection: NWConnection) {
+    // MARK: - 브라우저 뷰어
+
+    private func startWebServer() {
+        guard webServer == nil else { return }
+        let page: Data
+        if let url = Bundle.main.url(forResource: "viewer", withExtension: "html"),
+           let data = try? Data(contentsOf: url) {
+            page = data
+        } else {
+            page = Data("<meta charset=utf-8><p>뷰어 페이지(viewer.html)를 찾지 못했어요. 앱을 다시 빌드해 주세요.".utf8)
+        }
+        let server = WebServer(page: page)
+        server.onStateChange = { [weak self, weak server] state in
+            guard let self, let server, self.webServer === server else { return }
+            switch state {
+            case .ready(let port):
+                self.webPort = port
+                self.webError = nil
+            case .failed(let message):
+                self.webPort = nil
+                self.webError = "브라우저 연결 대기 중 오류: \(message)"
+                server.stop()
+                self.webServer = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.startWebServer() }
+            }
+        }
+        server.onWebSocket = { [weak self] ws in self?.accept(ws) }
+        do {
+            try server.start(port: Itda.webPort)
+        } catch {
+            // 기본 포트를 쓸 수 없으면 아무 포트나 쓴다. (메뉴에 실제 주소가 나온다)
+            do {
+                try server.start(port: nil)
+            } catch {
+                webError = "브라우저 연결 대기를 시작하지 못했어요: \(error.localizedDescription)"
+                return
+            }
+        }
+        webServer = server
+    }
+
+    /// 브라우저 뷰어 주소 (메뉴 표시용)
+    var webURLs: [String] {
+        guard let webPort else { return [] }
+        return localAddresses.map { "http://\($0):\(webPort)" }
+    }
+
+    // MARK: - 세션
+
+    private func accept(_ transport: ViewerTransport) {
         guard session == nil else {
-            // v1은 한 번에 한 대만 연결한다.
-            connection.cancel()
+            // v1은 한 번에 한 대만 연결한다. 이유를 알려 주고 끊는다.
+            // 이 클로저가 연결을 붙잡고 있다가, 닫히면 놓아 준다.
+            transport.onStateChange = { state in
+                switch state {
+                case .ready:
+                    transport.send(Message.json(.helloAck, HelloAck(
+                        accepted: false, reason: "다른 기기가 이미 연결돼 있어요. 그 연결을 끊고 다시 시도해 주세요.")))
+                    transport.queue.asyncAfter(deadline: .now() + 0.3) { transport.cancel() }
+                case .failed, .closed:
+                    transport.onStateChange = nil
+                case .connecting:
+                    break
+                }
+            }
+            transport.start()
             return
         }
-        let session = HostSession(connection: connection, pin: pin, hostName: hostName)
+        let session = HostSession(transport: transport, pin: pin, hostName: hostName)
         let enabled = inputEnabled
         session.queue.async { session.inputEnabled = enabled }
         session.onStarted = { [weak self] info in
