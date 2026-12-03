@@ -91,10 +91,12 @@ public struct Hello: Codable, Sendable, Equatable {
     /// 브라우저 뷰어 전용: 영상의 긴 변 최대 길이(픽셀)와 JPEG 화질(0...1). 없으면 호스트 기본값을 쓴다.
     public var maxVideoSide: Int?
     public var jpegQuality: Double?
+    /// 브라우저 뷰어 전용: 움직임이 많을 때 H.264(`video` 메시지)를 받을 수 있는지. (MediaSource 지원)
+    public var browserVideo: Bool?
 
     public init(deviceName: String, pin: String, mode: SessionMode,
                 pointWidth: Int, pointHeight: Int, scale: Double, maxFPS: Int = 60,
-                maxVideoSide: Int? = nil, jpegQuality: Double? = nil) {
+                maxVideoSide: Int? = nil, jpegQuality: Double? = nil, browserVideo: Bool? = nil) {
         self.protocolVersion = Itda.protocolVersion
         self.deviceName = deviceName
         self.pin = pin
@@ -105,6 +107,7 @@ public struct Hello: Codable, Sendable, Equatable {
         self.maxFPS = maxFPS
         self.maxVideoSide = maxVideoSide
         self.jpegQuality = jpegQuality
+        self.browserVideo = browserVideo
     }
 }
 
@@ -227,29 +230,60 @@ public struct VideoFrame: Sendable, Equatable {
     public var message: Message { Message(.video, payload: encoded()) }
 }
 
-/// 브라우저 뷰어로 보내는 JPEG 프레임 한 장. 프레임마다 독립적이라 키프레임 개념이 없다.
-///
-/// 형식: `[timestampNs: UInt64 BE][JPEG 바이트]`
-public struct JPEGFrame: Sendable, Equatable {
-    public var timestampNs: UInt64
+/// 브라우저 뷰어로 보내는 화면 조각 하나. (x, y)는 영상 왼쪽 위 기준 픽셀 위치다.
+public struct JPEGTile: Sendable, Equatable {
+    public var x: UInt16
+    public var y: UInt16
     public var data: Data
 
-    public init(timestampNs: UInt64, data: Data) {
-        self.timestampNs = timestampNs
+    public init(x: UInt16, y: UInt16, data: Data) {
+        self.x = x
+        self.y = y
         self.data = data
+    }
+}
+
+/// 브라우저 뷰어로 보내는 프레임 한 장. 앞 프레임에서 바뀐 부분만 JPEG 조각으로 담는다.
+/// 첫 프레임은 화면 전체를 조각 하나로 담는다.
+///
+/// 형식: `[timestampNs: UInt64 BE][조각 수: UInt16 BE]` + 조각마다 `[x: UInt16][y: UInt16][길이: UInt32][JPEG]`
+public struct JPEGFrame: Sendable, Equatable {
+    public var timestampNs: UInt64
+    public var tiles: [JPEGTile]
+
+    public init(timestampNs: UInt64, tiles: [JPEGTile]) {
+        self.timestampNs = timestampNs
+        self.tiles = tiles
+    }
+
+    /// 화면 전체 한 장
+    public init(timestampNs: UInt64, data: Data) {
+        self.init(timestampNs: timestampNs, tiles: [JPEGTile(x: 0, y: 0, data: data)])
     }
 
     public func encoded() -> Data {
-        var d = Data(capacity: 8 + data.count)
+        var d = Data(capacity: 10 + tiles.reduce(0) { $0 + 8 + $1.data.count })
         d.appendBE(timestampNs)
-        d.append(data)
+        d.appendBE(UInt16(tiles.count))
+        for tile in tiles {
+            d.appendBE(tile.x)
+            d.appendBE(tile.y)
+            d.appendBE(UInt32(tile.data.count))
+            d.append(tile.data)
+        }
         return d
     }
 
     public init(decoding payload: Data) throws {
         var r = ByteReader(payload)
         timestampNs = try r.readUInt64()
-        data = r.readRemaining()
+        let count = Int(try r.readUInt16())
+        tiles = []
+        for _ in 0..<count {
+            let x = try r.readUInt16(), y = try r.readUInt16()
+            let length = Int(try r.readUInt32())
+            tiles.append(JPEGTile(x: x, y: y, data: try r.readData(length)))
+        }
     }
 
     public var message: Message { Message(.videoJPEG, payload: encoded()) }

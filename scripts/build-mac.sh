@@ -41,7 +41,7 @@ itda_sign "$APP" com.sonbumsu.itda.host
 echo "▶ 테스트 도구 빌드"
 swiftc "${FLAGS[@]}" "$SRC"/Shared/*.swift "$SRC/Tests/SelfTest.swift" \
   "$SRC/Mac/VideoEncoder.swift" "$SRC/Mac/InputInjector.swift" \
-  "$SRC/Mac/ViewerTransport.swift" "$SRC/Mac/WebSocket.swift" "$SRC/Mac/WebServer.swift" "$SRC/Mac/JPEGEncoder.swift" \
+  "$SRC/Mac/ViewerTransport.swift" "$SRC/Mac/WebSocket.swift" "$SRC/Mac/WebServer.swift" "$SRC/Mac/JPEGEncoder.swift" "$SRC/Mac/FrameDiff.swift" "$SRC/Mac/BrowserEncoder.swift" \
   -framework VideoToolbox -o "$OUT/selftest"
 swiftc "${FLAGS[@]}" "$SRC"/Shared/*.swift "$SRC/Tools/Probe.swift" -framework VideoToolbox -o "$OUT/probe"
 

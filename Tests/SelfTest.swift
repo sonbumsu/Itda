@@ -291,6 +291,63 @@ func testWebViewer() {
         let f = JPEGFrame(timestampNs: 987_654_321, data: Data([0xFF, 0xD8, 1, 2, 0xFF, 0xD9]))
         try check(JPEGFrame(decoding: f.encoded()) == f, "값")
         check(f.message.type == .videoJPEG, "메시지 타입")
+        let multi = JPEGFrame(timestampNs: 1, tiles: [JPEGTile(x: 0, y: 64, data: Data([1, 2])),
+                                                      JPEGTile(x: 640, y: 1088, data: Data([3]))])
+        try check(JPEGFrame(decoding: multi.encoded()) == multi, "조각 여러 개")
+        check((try? JPEGFrame(decoding: multi.encoded().dropLast())) == nil, "잘린 프레임 거부")
+    }
+    test("바뀐 부분만 보내기") {
+        let width = 1920, height = 1200
+        let pb = makePixelBuffer(width: width, height: height, luma: 40)
+        func paint(_ x: Int, _ y: Int, _ w: Int, _ h: Int, luma: UInt8) {
+            CVPixelBufferLockBaseAddress(pb, [])
+            let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0)!.assumingMemoryBound(to: UInt8.self)
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
+            for yy in y..<(y + h) { memset(base + yy * stride + x, Int32(luma), w) }
+            CVPixelBufferUnlockBaseAddress(pb, [])
+        }
+        let jpeg = JPEGEncoder(quality: 0.7)
+        var diff = FrameDiff()
+        func nextTiles() -> [JPEGTile]? {
+            let rects = diff.changedRects(in: pb)
+            return rects.isEmpty ? nil : jpeg.tiles(from: pb, rects: rects)
+        }
+        let first = nextTiles()
+        check(first?.count == 1 && first?.first?.x == 0 && first?.first?.y == 0, "첫 프레임은 전체")
+        check(diff.changedRatio == 1, "첫 프레임 비율 1")
+        check(nextTiles() == nil, "그대로면 보내지 않음")
+
+        // 글자 하나 정도 바뀜 → 칸 하나
+        paint(650, 300, 10, 14, luma: 200)
+        let small = nextTiles()
+        check(small?.count == 1, "작은 변화는 조각 하나 (\(small?.count ?? 0))")
+        check(diff.changedRatio < 0.01, "작은 변화 비율 (\(diff.changedRatio))")
+        if let t = small?.first, let src = CGImageSourceCreateWithData(t.data as CFData, nil),
+           let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+            check(t.x == 640 && t.y == 256 && img.width == 64 && img.height == 64,
+                  "조각 위치·크기 (\(t.x),\(t.y) \(img.width)×\(img.height))")
+            print("  · 칸 하나: \(t.data.count) B (전체 \(first?.first?.data.count ?? 0) B)")
+        } else {
+            check(false, "조각 JPEG 읽기")
+        }
+
+        // 멀리 떨어진 두 곳 → 조각 두 개, 오른쪽 아래 가장자리도 잘리지 않음
+        paint(10, 10, 5, 5, luma: 90)
+        paint(width - 4, height - 4, 4, 4, luma: 90)
+        let two = nextTiles()
+        check(two?.count == 2, "떨어진 두 곳은 조각 두 개 (\(two?.count ?? 0))")
+
+        // 화면 대부분이 바뀌면 전체 한 장
+        paint(0, 0, width, height * 3 / 4, luma: 120)
+        let most = nextTiles()
+        check(most?.count == 1 && most?.first?.x == 0 && most?.first?.y == 0, "대부분 바뀌면 전체")
+
+        // 칸 묶기: 붙어 있는 칸은 하나로
+        var dirty = [Bool](repeating: false, count: 10 * 10)
+        for r in 2..<5 { for c in 3..<6 { dirty[r * 10 + c] = true } }
+        dirty[9 * 10 + 9] = true
+        let rects = FrameDiff.mergeTiles(dirty, cols: 10, rows: 10)
+        check(rects.count == 2 && rects.contains(CGRect(x: 3, y: 2, width: 3, height: 3)), "칸 묶기 \(rects)")
     }
     test("JPEG 인코딩 → 디코딩") {
         let width = 1920, height = 1440
@@ -302,7 +359,7 @@ func testWebViewer() {
         for y in 0..<height { for x in 0..<width { base[y * stride + x] = ((x / 3) ^ (y / 5)) & 1 == 0 ? 30 : 220 } }
         CVPixelBufferUnlockBaseAddress(pb, [])
 
-        let encoder = JPEGEncoder(quality: 0.7) { _ in }
+        let encoder = JPEGEncoder(quality: 0.7)
         _ = encoder.jpegData(from: pb)   // 처음 한 번은 준비 시간이 들어서 뺀다.
         let start = Date()
         var data: Data?
@@ -313,15 +370,75 @@ func testWebViewer() {
         check(data.starts(with: [0xFF, 0xD8]), "JPEG 시작 표시")
         check(image.width == width && image.height == height, "해상도 유지 (\(image.width)×\(image.height))")
         print("  · \(width)×\(height) 한 장: \(String(format: "%.1f", ms)) ms, \(data.count / 1024) KB")
-
-        // 비동기 인코딩: 압축 중에 여러 장이 오면 마지막 것만 남는다.
+    }
+    test("브라우저 인코더: 움직임이 많을 때만 H.264") {
+        let width = 1280, height = 720
+        let dark = makePixelBuffer(width: width, height: height, luma: 20)
+        let bright = makePixelBuffer(width: width, height: height, luma: 230)
         let lock = NSLock()
-        var outputs = 0
-        let async = JPEGEncoder(quality: 0.7) { _ in lock.lock(); outputs += 1; lock.unlock() }
-        for i in 0..<20 { async.encode(pb, pts: CMTime(value: CMTimeValue(i), timescale: 60)) }
+        var out: [Message] = []
+        func messages() -> [Message] { lock.lock(); defer { lock.unlock() }; return out }
+        var tuning = BrowserEncoder.Tuning()
+        tuning.settleSeconds = 0.3
+        let enc = BrowserEncoder(width: width, height: height, fps: 30, jpegQuality: 0.7, useVideo: true,
+                                 tuning: tuning) { m in lock.lock(); out.append(m); lock.unlock() }
+        guard enc.usesVideo else { return check(false, "H.264 인코더 만들기") }
+        var t: CMTimeValue = 0
+        func feed(_ pb: CVPixelBuffer) {
+            t += 1
+            enc.encode(pb, pts: CMTime(value: t, timescale: 30), forceKeyframe: false)
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+
+        feed(dark)
+        check(messages().map(\.type) == [.videoJPEG], "첫 화면은 JPEG")
+        feed(dark)
+        check(messages().count == 1, "그대로면 보내지 않음")
+
+        // 화면 전체가 계속 바뀜: 두 장은 JPEG, 세 번째부터 H.264
+        for pb in [bright, dark, bright, dark, bright, dark] { feed(pb) }
+        check(waitUntil(2) { messages().filter { $0.type == .video }.count >= 4 }, "영상 프레임 4장")
+        check(enc.currentMode == .motion, "움직임 모드")
+        let types = messages().map(\.type)
+        check(Array(types.prefix(3)) == [.videoJPEG, .videoJPEG, .videoJPEG], "영상 전에는 JPEG \(types)")
+        if let firstVideo = messages().first(where: { $0.type == .video }),
+           let frame = try? VideoFrame(decoding: firstVideo.payload) {
+            check(frame.isKeyframe && frame.parameterSets.count == 2, "첫 영상 프레임은 SPS/PPS가 있는 키프레임")
+        } else {
+            check(false, "영상 프레임 읽기")
+        }
+
+        // 멈추면 영상을 끝내고 화면 전체를 JPEG로 한 번 보낸다.
+        let before = messages().count
+        check(waitUntil(2) { enc.currentMode == .still }, "잠잠해지면 JPEG 모드로")
+        Thread.sleep(forTimeInterval: 0.1)
+        let after = messages()
+        check(after.last?.type == .videoJPEG, "마지막은 JPEG")
+        check(after.count >= before + 1, "마무리 JPEG 보냄")
+        if let last = after.last, let f = try? JPEGFrame(decoding: last.payload),
+           let tile = f.tiles.first, let src = CGImageSourceCreateWithData(tile.data as CFData, nil),
+           let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+            check(f.tiles.count == 1 && tile.x == 0 && tile.y == 0 && img.width == width && img.height == height,
+                  "마무리는 화면 전체")
+        } else {
+            check(false, "마무리 JPEG 읽기")
+        }
+        let lastVideo = after.lastIndex { $0.type == .video } ?? -1
+        check(lastVideo < after.count - 1, "영상 프레임이 마무리 JPEG보다 늦게 오지 않음")
+        enc.invalidate()
+
+        // 브라우저가 영상을 못 받으면 JPEG만
+        var jpegOnly: [Message] = []
+        let noVideo = BrowserEncoder(width: width, height: height, fps: 30, jpegQuality: 0.7, useVideo: false) { m in
+            lock.lock(); jpegOnly.append(m); lock.unlock()
+        }
+        for i in 0..<20 { noVideo.encode(i % 2 == 0 ? dark : bright, pts: CMTime(value: CMTimeValue(i), timescale: 60),
+                                         forceKeyframe: false) }
         Thread.sleep(forTimeInterval: 1)
-        lock.lock(); let n = outputs; lock.unlock()
-        check(n >= 1 && n < 20, "밀린 프레임은 합쳐짐 (\(n)장 압축)")
+        lock.lock(); let all = jpegOnly; lock.unlock()
+        check(!all.isEmpty && all.allSatisfy { $0.type == .videoJPEG }, "영상 없이 JPEG만")
+        check(all.count < 20, "밀린 프레임은 합쳐짐 (\(all.count)장 압축)")
+        noVideo.invalidate()
     }
     test("웹 서버: 페이지와 WebSocket 왕복") {
         let page = Data(("<!doctype html><title>t</title>" + String(repeating: "가", count: 50_000)).utf8)
@@ -399,9 +516,43 @@ func testWebViewer() {
     }
 }
 
+/// 640×360, 30장. 프레임마다 밝은 띠가 오른쪽으로 움직인다. 파일 형식: 프레임마다 `[길이 UInt32 BE][VideoFrame]`
+func dumpH264(to path: String) -> Bool {
+    let width = 640, height = 360
+    var out = Data()
+    let lock = NSLock()
+    var frames = 0
+    guard let encoder = try? VideoEncoder(width: width, height: height, fps: 30, bitrate: 2_000_000, onEncoded: { frame in
+        let bytes = frame.encoded()
+        lock.lock()
+        out.appendBE(UInt32(bytes.count))
+        out.append(bytes)
+        frames += 1
+        lock.unlock()
+    }) else { return false }
+    for i in 0..<30 {
+        let pb = makePixelBuffer(width: width, height: height, luma: 40)
+        CVPixelBufferLockBaseAddress(pb, [])
+        let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0)!.assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
+        for y in 0..<height { memset(base + y * stride + i * 20, 235, 40) }
+        CVPixelBufferUnlockBaseAddress(pb, [])
+        encoder.encode(pb, pts: CMTime(value: CMTimeValue(i), timescale: 30), forceKeyframe: i == 0)
+    }
+    encoder.flush()
+    encoder.invalidate()
+    lock.lock(); defer { lock.unlock() }
+    print("H.264 \(frames)장, \(out.count) B → \(path)")
+    return frames == 30 && FileManager.default.createFile(atPath: path, contents: out)
+}
+
 @main
 struct SelfTest {
     static func main() {
+        // selftest --dump-h264 <파일>: 브라우저 시험(Tools/mux-test.mjs)에 쓸 H.264 프레임을 파일로 만든다.
+        if let i = CommandLine.arguments.firstIndex(of: "--dump-h264"), i + 1 < CommandLine.arguments.count {
+            exit(dumpH264(to: CommandLine.arguments[i + 1]) ? 0 : 1)
+        }
         testProtocol()
         testVideoPipeline()
         testConnection()

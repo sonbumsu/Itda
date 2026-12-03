@@ -74,6 +74,12 @@ final class VideoEncoder {
         }
     }
 
+    /// 인코딩 중인 프레임을 모두 내보낼 때까지 기다린다. (출력 콜백이 다 불린 뒤에 돌아온다)
+    func flush() {
+        guard let session else { return }
+        VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)
+    }
+
     func invalidate() {
         if let session {
             VTCompressionSessionInvalidate(session)
@@ -81,3 +87,11 @@ final class VideoEncoder {
         session = nil
     }
 }
+
+/// 화면 한 장을 뷰어에게 보낼 형식으로 압축하는 것
+protocol FrameEncoder: AnyObject {
+    func encode(_ pixelBuffer: CVPixelBuffer, pts: CMTime, forceKeyframe: Bool)
+    func invalidate()
+}
+
+extension VideoEncoder: FrameEncoder {}

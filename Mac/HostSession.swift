@@ -147,12 +147,13 @@ final class HostSession: @unchecked Sendable {
         let (width, height) = Self.fit(width: rawWidth, height: rawHeight, maxSide: maxSide)
         let fps = min(self.fps, max(15, hello.maxFPS))
         let quality = hello.jpegQuality ?? browserDefaultQuality
+        let browserVideo = hello.browserVideo ?? false
 
         // 2. 인코더와 캡처 준비
         let ready: Bool = await withCheckedContinuation { cont in
             queue.async {
                 cont.resume(returning: self.preparePipeline(displayID: id, width: width, height: height,
-                                                            fps: fps, jpegQuality: quality))
+                                                            fps: fps, jpegQuality: quality, browserVideo: browserVideo))
             }
         }
         guard ready, let capturer = queue.sync(execute: { self.capturer }) else { return }
@@ -197,7 +198,7 @@ final class HostSession: @unchecked Sendable {
 
     /// queue에서 호출한다. 인코더와 캡처 객체를 만들고 수락 응답을 보낸다.
     private func preparePipeline(displayID id: CGDirectDisplayID, width: Int, height: Int, fps: Int,
-                                 jpegQuality: Double) -> Bool {
+                                 jpegQuality: Double, browserVideo: Bool) -> Bool {
         guard !ended else { return false }
         do {
             displayID = id
@@ -211,9 +212,10 @@ final class HostSession: @unchecked Sendable {
                     self.queue.async { self.send(frame.message) }
                 }
             case .jpeg:
-                encoder = JPEGEncoder(quality: jpegQuality) { [weak self] frame in
+                encoder = BrowserEncoder(width: width, height: height, fps: fps, jpegQuality: jpegQuality,
+                                         useVideo: browserVideo) { [weak self] message in
                     guard let self else { return }
-                    self.queue.async { self.send(frame.message) }
+                    self.queue.async { self.send(message) }
                 }
             }
             let capturer = ScreenCapturer(queue: queue) { [weak self] pixelBuffer, pts in
@@ -310,20 +312,5 @@ final class HostSession: @unchecked Sendable {
                 self.onEnded?(reason)
             }
         }
-    }
-}
-
-/// 화면 한 장을 뷰어에게 보낼 형식으로 압축하는 것
-protocol FrameEncoder: AnyObject {
-    func encode(_ pixelBuffer: CVPixelBuffer, pts: CMTime, forceKeyframe: Bool)
-    func invalidate()
-}
-
-extension VideoEncoder: FrameEncoder {}
-
-extension JPEGEncoder: FrameEncoder {
-    /// JPEG는 프레임마다 독립적이라 키프레임 요청은 무시한다.
-    func encode(_ pixelBuffer: CVPixelBuffer, pts: CMTime, forceKeyframe: Bool) {
-        encode(pixelBuffer, pts: pts)
     }
 }

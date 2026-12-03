@@ -155,12 +155,12 @@ final class WebServer: @unchecked Sendable {
 
 /// WebSocket 위에서 `Message`를 주고받는 연결. WebSocket 바이너리 메시지 하나가 `Message.encoded()` 하나다.
 ///
-/// 브라우저는 JPEG 프레임을 화면에 그릴 때마다 `frameAck`를 보낸다. 이 수로 밀린 프레임을 센다.
+/// 브라우저는 영상 프레임(JPEG, H.264)을 처리할 때마다 `frameAck`를 보낸다. 이 수로 밀린 프레임을 센다.
 final class WebSocketConnection: ViewerTransport, @unchecked Sendable {
     let queue: DispatchQueue
     let codec = VideoCodec.jpeg
     /// ack를 기다리는 프레임이 이만큼이면 새 프레임을 버린다.
-    let maxPendingVideoFrames = 2
+    let maxPendingVideoFrames = 3
     var onMessage: ((Message) -> Void)?
     var onStateChange: ((MessageConnection.State) -> Void)?
     private(set) var pendingVideoFrames = 0
@@ -203,7 +203,7 @@ final class WebSocketConnection: ViewerTransport, @unchecked Sendable {
 
     func send(_ message: Message) {
         guard !finished, !closing else { return }
-        if message.type == .videoJPEG { pendingVideoFrames += 1 }
+        if message.type == .videoJPEG || message.type == .video { pendingVideoFrames += 1 }
         write(WebSocket.encodeFrame(.binary, payload: message.encoded()))
     }
 
