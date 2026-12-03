@@ -34,8 +34,9 @@ sed -e 's/$(EXECUTABLE_NAME)/Itda/' \
     -e 's/$(PRODUCT_BUNDLE_IDENTIFIER)/com.sonbumsu.itda.host/' \
     Mac/Info.plist > "$APP/Contents/Info.plist"
 xattr -cr "$APP"
-# 로컬 실행용 ad-hoc 서명. 다시 빌드하면 서명이 바뀌어서 화면 기록 권한을 다시 허용해야 할 수 있다.
-codesign --force --sign - --identifier com.sonbumsu.itda.host "$APP"
+# 이 맥 전용 인증서로 서명해서, 다시 빌드해도 화면 기록·손쉬운 사용 권한이 유지되게 한다.
+source scripts/signing.sh
+itda_sign "$APP" com.sonbumsu.itda.host
 
 echo "▶ 테스트 도구 빌드"
 swiftc "${FLAGS[@]}" "$SRC"/Shared/*.swift "$SRC/Tests/SelfTest.swift" \
