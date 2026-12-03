@@ -9,13 +9,13 @@ struct ItdaHostApp: App {
         MenuBarExtra {
             HostMenu(host: host)
         } label: {
-            Image(systemName: menuIcon)
+            Image(nsImage: menuIcon)
         }
     }
 
-    private var menuIcon: String {
-        if case .streaming = host.status { return "rectangle.on.rectangle.fill" }
-        return "rectangle.on.rectangle"
+    private var menuIcon: NSImage {
+        if case .streaming = host.status { return MenuBarIcon.connected }
+        return MenuBarIcon.waiting
     }
 }
 
