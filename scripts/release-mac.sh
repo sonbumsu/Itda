@@ -28,6 +28,7 @@ done
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create "${BINARIES[@]}" -output "$APP/Contents/MacOS/Itda"
 cp "$SRC/Mac/Web/viewer.html" "$APP/Contents/Resources/"
+cp "$SRC/Mac/AppIcon.icns" "$APP/Contents/Resources/"
 sed -e 's/$(EXECUTABLE_NAME)/Itda/' \
     -e 's/$(PRODUCT_BUNDLE_IDENTIFIER)/com.sonbumsu.itda.host/' \
     Mac/Info.plist > "$APP/Contents/Info.plist"

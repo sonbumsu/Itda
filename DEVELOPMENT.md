@@ -70,6 +70,14 @@ ad-hoc 서명은 빌드할 때마다 서명이 바뀌어요. 그러면 macOS가 
 
 내 맥에서 쓰는 앱(`~/Library/Caches/Itda/build/Itda.app`)은 건드리지 않아요. 만든 zip을 GitHub Releases에 올려요.
 
+## 앱 아이콘
+
+`Tools/make_icon.swift`가 코드로 그려요. 고친 뒤 프로젝트 루트에서:
+
+```bash
+swiftc -O Tools/make_icon.swift -o /tmp/make_icon && /tmp/make_icon   # → Mac/AppIcon.icns, docs/icon.png
+```
+
 ## 아이패드 앱 빌드
 
 ```bash

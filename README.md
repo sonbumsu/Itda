@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/icon.png" width="160" alt="잇다 아이콘"></p>
+
 # Itda (잇다)
 
 아이패드를 **맥의 무선 서브 모니터**로 쓰게 해 주는 무료 앱이에요.
@@ -21,7 +23,7 @@
 
 ### 방법 A. 내려받기 (권장)
 
-1. [Releases](https://github.com/sonbumsu/itda/releases/latest)에서 `Itda-x.x.x.zip`을 내려받아 압축을 풀어요. (Apple Silicon·Intel 맥 모두 지원)
+1. [Releases](https://github.com/sonbumsu/Itda/releases/latest)에서 `Itda-x.x.x.zip`을 내려받아 압축을 풀어요. (Apple Silicon·Intel 맥 모두 지원)
 2. `Itda.app`을 **응용 프로그램** 폴더로 옮기고 열어요.
 3. **"Apple이 확인할 수 없습니다"** 경고가 뜨면: 경고 창을 닫고 **시스템 설정 → 개인정보 보호 및 보안** 아래쪽의 *"Itda이(가) 차단되었습니다"* 옆 **그래도 열기**를 눌러요.
    (안 되면 터미널에서 `xattr -dr com.apple.quarantine /Applications/Itda.app` 실행 후 다시 열기)
@@ -43,8 +45,8 @@ xcode-select --install
 **② 코드 받기**
 
 ```bash
-git clone https://github.com/sonbumsu/itda.git
-cd itda
+git clone https://github.com/sonbumsu/Itda.git
+cd Itda
 ```
 
 **③ 앱 만들기**: 1~2분 걸리고, `✅ 완료`가 나오면 끝이에요.
@@ -147,7 +149,7 @@ open ~/Library/Caches/Itda/build/Itda.app
 - **암호화가 아직 없어요.** PIN으로 다른 사람의 접속은 막지만, 화면 영상은 암호화하지 않고 보내요. 믿을 수 있는 네트워크에서만 써 주세요.
 - 서브 모니터는 애플이 공개하지 않은 기능을 써요. 그래서 macOS를 업데이트하면 동작이 바뀔 수 있어요.
 - 브라우저에서는 애플펜슬 필압과 키보드 입력을 아직 지원하지 않아요.
-- 아이패드 Safari에서는 아직 충분히 시험하지 못했어요. 문제가 있으면 [이슈](https://github.com/sonbumsu/itda/issues)로 알려 주세요.
+- 아이패드 Safari에서는 아직 충분히 시험하지 못했어요. 문제가 있으면 [이슈](https://github.com/sonbumsu/Itda/issues)로 알려 주세요.
 
 ## 아이패드 앱으로 쓰기 (개발자용)
 
