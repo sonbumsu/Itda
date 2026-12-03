@@ -19,6 +19,17 @@
 
 ## 1. 설치하기 (맥에서, 처음 한 번만)
 
+### 방법 A. 내려받기 (권장)
+
+1. [Releases](https://github.com/sonbumsu/itda/releases/latest)에서 `Itda-x.x.x.zip`을 내려받아 압축을 풀어요. (Apple Silicon·Intel 맥 모두 지원)
+2. `Itda.app`을 **응용 프로그램** 폴더로 옮기고 열어요.
+3. **"Apple이 확인할 수 없습니다"** 경고가 뜨면: 경고 창을 닫고 **시스템 설정 → 개인정보 보호 및 보안** 아래쪽의 *"Itda이(가) 차단되었습니다"* 옆 **그래도 열기**를 눌러요.
+   (안 되면 터미널에서 `xattr -dr com.apple.quarantine /Applications/Itda.app` 실행 후 다시 열기)
+
+> Itda는 Apple 개발자 인증을 받지 않은 무료 앱이라 처음 한 번은 직접 허용해야 해요. 새 버전으로 바꾸면 아래 권한을 다시 켜야 할 수 있어요.
+
+### 방법 B. 직접 빌드하기
+
 맥에서 **터미널** 앱을 열고(Spotlight에서 "터미널" 검색) 아래 단계를 차례로 따라 하세요.
 
 **① 개발 도구 설치**: 앱을 만드는 데 필요해요. 이미 설치되어 있으면 "already installed"라고 나와요.
@@ -45,6 +56,8 @@ cd itda
 > 처음 빌드할 때 이 맥에서만 쓰는 **서명용 인증서**를 만들어요. 이 인증서 덕분에 나중에 다시 빌드해도 권한을 또 허용하지 않아도 돼요. 자세한 내용과 지우는 방법은 [DEVELOPMENT.md](DEVELOPMENT.md#서명용-인증서)에 있어요.
 
 ## 2. 맥에서 켜기
+
+내려받았다면 **응용 프로그램** 폴더에서 Itda를 열면 돼요. 직접 빌드했다면:
 
 ```bash
 open ~/Library/Caches/Itda/build/Itda.app

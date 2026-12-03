@@ -62,6 +62,14 @@ ad-hoc 서명은 빌드할 때마다 서명이 바뀌어요. 그러면 macOS가 
   ```
 - 인증서로 서명하지 못하면 ad-hoc 서명으로 대신해요. 이때는 빌드할 때마다 권한을 다시 허용해야 해요.
 
+## 배포용 맥 앱 만들기
+
+```bash
+./scripts/release-mac.sh   # → dist/Itda-<버전>.zip (Apple Silicon + Intel, 임시 서명)
+```
+
+내 맥에서 쓰는 앱(`~/Library/Caches/Itda/build/Itda.app`)은 건드리지 않아요. 만든 zip을 GitHub Releases에 올려요.
+
 ## 아이패드 앱 빌드
 
 ```bash
