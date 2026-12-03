@@ -33,6 +33,8 @@ final class HostController: ObservableObject {
     private var listener: NWListener?
     private var webServer: WebServer?
     private var session: HostSession?
+    /// 연결이 끊겨도 PIN 실패 횟수가 이어지도록 앱에 하나만 둔다.
+    private let pinGuard = PINGuard()
     private let listenerQueue = DispatchQueue(label: "itda.listener")
 
     init() {
@@ -163,7 +165,7 @@ final class HostController: ObservableObject {
             transport.start()
             return
         }
-        let session = HostSession(transport: transport, pin: pin, hostName: hostName)
+        let session = HostSession(transport: transport, pin: pin, pinGuard: pinGuard, hostName: hostName)
         let enabled = inputEnabled
         session.queue.async { session.inputEnabled = enabled }
         session.onStarted = { [weak self] info in
@@ -193,6 +195,7 @@ final class HostController: ObservableObject {
     func regeneratePIN() {
         pin = Self.makePIN()
         UserDefaults.standard.set(pin, forKey: "pin")
+        pinGuard.reset()
     }
 
     func refreshPermissions() {

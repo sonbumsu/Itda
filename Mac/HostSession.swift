@@ -16,6 +16,7 @@ final class HostSession: @unchecked Sendable {
     let queue: DispatchQueue
     private let conn: ViewerTransport
     private let pin: String
+    private let pinGuard: PINGuard
     private let hostName: String
     private let injector = InputInjector()
 
@@ -50,10 +51,11 @@ final class HostSession: @unchecked Sendable {
     private let browserDefaultSide = 1920
     private let browserDefaultQuality = 0.7
 
-    init(transport: ViewerTransport, pin: String, hostName: String) {
+    init(transport: ViewerTransport, pin: String, pinGuard: PINGuard, hostName: String) {
         queue = transport.queue
         conn = transport
         self.pin = pin
+        self.pinGuard = pinGuard
         self.hostName = hostName
     }
 
@@ -118,8 +120,13 @@ final class HostSession: @unchecked Sendable {
         guard hello.protocolVersion == Itda.protocolVersion else {
             return reject("앱 버전이 달라요. 맥과 아이패드 앱을 모두 업데이트해 주세요.")
         }
-        guard hello.pin == pin else {
-            return reject("PIN이 맞지 않아요.")
+        switch pinGuard.verify(hello.pin, against: pin) {
+        case .accepted:
+            break
+        case .wrong(let remaining):
+            return reject("PIN이 맞지 않아요. (\(remaining)번 더 틀리면 잠시 잠겨요)")
+        case .locked(let seconds):
+            return reject("PIN을 여러 번 틀려서 잠겼어요. \(seconds)초 뒤에 다시 시도해 주세요.")
         }
         guard hello.pointWidth > 0, hello.pointHeight > 0, hello.scale > 0 else {
             return reject("화면 크기 정보가 잘못됐어요.")

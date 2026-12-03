@@ -546,6 +546,46 @@ func dumpH264(to path: String) -> Bool {
     return frames == 30 && FileManager.default.createFile(atPath: path, contents: out)
 }
 
+// MARK: - PIN 잠금
+
+func testPINGuard() {
+    test("PIN 맞으면 통과, 틀리면 남은 횟수") {
+        let g = PINGuard(maxFailures: 3)
+        check(g.verify("123456", against: "123456") == .accepted, "맞는 PIN")
+        check(g.verify("000000", against: "123456") == .wrong(remaining: 2), "1번 틀림")
+        check(g.verify("000000", against: "123456") == .wrong(remaining: 1), "2번 틀림")
+    }
+    test("여러 번 틀리면 잠기고, 잠긴 동안은 맞는 PIN도 거절") {
+        var t = Date(timeIntervalSince1970: 0)
+        let g = PINGuard(maxFailures: 3, baseLockout: 30, maxLockout: 100, now: { t })
+        for _ in 0..<2 { _ = g.verify("x", against: "123456") }
+        check(g.verify("x", against: "123456") == .locked(seconds: 30), "3번째에 30초 잠김")
+        check(g.verify("123456", against: "123456") == .locked(seconds: 30), "잠긴 동안 맞는 PIN도 거절")
+        t += 31
+        check(g.remainingLockout() == nil, "시간이 지나면 풀림")
+        for _ in 0..<2 { _ = g.verify("x", against: "123456") }
+        check(g.verify("x", against: "123456") == .locked(seconds: 60), "두 번째 잠금은 두 배")
+        t += 61
+        for _ in 0..<3 { _ = g.verify("x", against: "123456") }
+        check(g.remainingLockout().map { Int($0.rounded()) } == 100, "최대 잠금 시간에서 멈춤")
+        g.reset()
+        check(g.verify("123456", against: "123456") == .accepted, "초기화하면 바로 사용 가능")
+    }
+    test("성공하면 실패 횟수 초기화") {
+        let g = PINGuard(maxFailures: 3)
+        _ = g.verify("x", against: "1")
+        _ = g.verify("x", against: "1")
+        check(g.verify("1", against: "1") == .accepted, "성공")
+        check(g.verify("x", against: "1") == .wrong(remaining: 2), "다시 3번부터")
+    }
+    test("고정 시간 비교") {
+        check(PINGuard.constantTimeEquals("123456", "123456"), "같음")
+        check(!PINGuard.constantTimeEquals("123456", "123457"), "끝자리 다름")
+        check(!PINGuard.constantTimeEquals("12345", "123456"), "길이 다름")
+        check(!PINGuard.constantTimeEquals("", "123456"), "빈 문자열")
+    }
+}
+
 @main
 struct SelfTest {
     static func main() {
@@ -554,6 +594,7 @@ struct SelfTest {
             exit(dumpH264(to: CommandLine.arguments[i + 1]) ? 0 : 1)
         }
         testProtocol()
+        testPINGuard()
         testVideoPipeline()
         testConnection()
         testWebViewer()
