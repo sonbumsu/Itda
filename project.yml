@@ -35,6 +35,9 @@ targets:
       - path: Mac
         excludes: ["Info.plist"]
       - Shared
+      # 등대 SDK 복사본 (scripts/update-lighthouse.sh)
+      - path: Vendor/LighthouseSDK
+        excludes: ["SOURCE.txt"]
     settings:
       base:
         PRODUCT_NAME: Itda

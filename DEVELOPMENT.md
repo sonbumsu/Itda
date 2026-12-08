@@ -27,11 +27,13 @@
 Shared/   두 앱이 같이 쓰는 코드: 프로토콜, TCP 연결, H.264 변환
 Mac/      맥 메뉴 막대 앱: 화면 캡처, 인코딩, 가상 디스플레이, 입력 주입
 Mac/Web/  브라우저 뷰어 페이지 (맥 앱이 52021 포트로 보여 줌)
+Mac/Updates.swift  새 버전 확인·익명 사용 통계 (등대 연동)
 iPad/     아이패드 앱: 맥 검색, 영상 표시, 터치 입력
 Tests/    자체 테스트 (Xcode 없이 실행)
 Tools/    probe: 아이패드 없이 맥 앱을 시험하는 클라이언트
           mux-test.mjs: 브라우저 영상 재생 시험
-scripts/  빌드 스크립트, 로컬 서명
+Vendor/LighthouseSDK/  등대 SDK 복사본 (scripts/update-lighthouse.sh로 갱신, 직접 고치지 않음)
+scripts/  빌드 스크립트, 로컬 서명, SDK 복사
 project.yml  XcodeGen 프로젝트 설정
 ```
 

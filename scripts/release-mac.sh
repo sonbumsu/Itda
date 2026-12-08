@@ -12,14 +12,14 @@ trap 'rm -rf "$WORK"' EXIT
 SRC="$WORK/src"
 APP="$WORK/Itda.app"
 mkdir -p "$SRC"
-cp -R Shared Mac "$SRC/"
+cp -R Shared Mac Vendor "$SRC/"
 
 BINARIES=()
 for ARCH in arm64 x86_64; do
   echo "▶ 컴파일: $ARCH"
   swiftc -target "$ARCH-apple-macos14.0" -parse-as-library -swift-version 5 -O \
     -import-objc-header "$SRC/Mac/Bridging/CGVirtualDisplay.h" \
-    "$SRC"/Shared/*.swift "$SRC"/Mac/*.swift \
+    "$SRC"/Shared/*.swift "$SRC"/Mac/*.swift "$SRC"/Vendor/LighthouseSDK/*.swift \
     -framework CoreGraphics -framework ScreenCaptureKit -framework VideoToolbox \
     -o "$WORK/Itda-$ARCH"
   BINARIES+=("$WORK/Itda-$ARCH")

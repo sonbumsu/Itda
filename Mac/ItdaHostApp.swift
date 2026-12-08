@@ -4,10 +4,11 @@ import SwiftUI
 @main
 struct ItdaHostApp: App {
     @StateObject private var host = HostController()
+    @StateObject private var updates = Updates()
 
     var body: some Scene {
         MenuBarExtra {
-            HostMenu(host: host)
+            HostMenu(host: host, updates: updates)
         } label: {
             Image(nsImage: menuIcon)
         }
@@ -21,9 +22,14 @@ struct ItdaHostApp: App {
 
 struct HostMenu: View {
     @ObservedObject var host: HostController
+    @ObservedObject var updates: Updates
 
     var body: some View {
         Group {
+            if let release = updates.availableRelease {
+                Button("⬆️ 새 버전 \(release.version) 내려받기…") { updates.showAvailableRelease() }
+                Divider()
+            }
             statusSection
             Divider()
             Text("PIN: \(host.pin)")
@@ -37,6 +43,10 @@ struct HostMenu: View {
             Divider()
             Toggle("아이패드에서 맥 조작 허용", isOn: $host.inputEnabled)
             permissionSection
+            Divider()
+            Button("업데이트 확인…") { updates.checkForUpdates() }
+            Toggle("익명 사용 통계 보내기", isOn: $updates.isCollectionEnabled)
+                .help("실행 기록과 크래시 정보만 익명으로 보내요. 화면 내용은 보내지 않아요. 끄면 쌓인 기록도 지워요.")
             Divider()
             Button("종료") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")

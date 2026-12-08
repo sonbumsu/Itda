@@ -14,7 +14,7 @@ APP="$OUT/Itda.app"
 
 rm -rf "$SRC"
 mkdir -p "$SRC"
-cp -R Shared Mac Tests Tools "$SRC/"
+cp -R Shared Mac Tests Tools Vendor "$SRC/"
 
 ARCH="$(uname -m)"
 FLAGS=(-target "$ARCH-apple-macos14.0" -parse-as-library -swift-version 5)
@@ -25,7 +25,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 swiftc "${FLAGS[@]}" \
   -import-objc-header "$SRC/Mac/Bridging/CGVirtualDisplay.h" \
-  "$SRC"/Shared/*.swift "$SRC"/Mac/*.swift \
+  "$SRC"/Shared/*.swift "$SRC"/Mac/*.swift "$SRC"/Vendor/LighthouseSDK/*.swift \
   -framework CoreGraphics -framework ScreenCaptureKit -framework VideoToolbox \
   -o "$APP/Contents/MacOS/Itda"
 mkdir -p "$APP/Contents/Resources"
